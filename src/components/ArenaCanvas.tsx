@@ -29,6 +29,7 @@ interface Props {
   viewMode: "player" | "xray";
   blackout?: boolean;
   view3D?: boolean;
+  timeFrozen?: boolean;
   prisms?: AcousticPrism[];
   trmTriggerSeq?: number;
   onMouseAim?: (arenaX: number, arenaY: number) => void;
@@ -43,6 +44,7 @@ export const ArenaCanvas: React.FC<Props> = ({
   viewMode,
   blackout = false,
   view3D = false,
+  timeFrozen = false,
   prisms = [],
   trmTriggerSeq = 0,
   onMouseAim,
@@ -352,7 +354,9 @@ export const ArenaCanvas: React.FC<Props> = ({
         injectAcousticImpulse(wState.field, rp.x, rp.y, amp, rp.owner, rp.isShot ? 3.1 : 2.3);
       }
     }
-    const waveTel = stepAcousticWaveField(wState.field, 2);
+    const waveTel = timeFrozen
+      ? { enemyBackscatterEnergy: 0, p1Energy: 0.4, p2Energy: 0.4, interferenceEnergy: 0.25, interferencePeak: null }
+      : stepAcousticWaveField(wState.field, 2);
     // Continuously record enemy boundary waves on perimeter transducers + step Fink's TRM playback!
     recordTransducerFrame(wState.trm, wState.field);
     const trmStep = stepTimeReversalMirror(wState.trm);
@@ -459,6 +463,7 @@ export const ArenaCanvas: React.FC<Props> = ({
           prisms,
           fireFlash,
           goldCharge,
+          timeFrozen,
         });
 
       if (gpuRendered) {
@@ -595,7 +600,7 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.font = "800 9.5px 'JetBrains Mono', monospace";
       ctx.fillStyle = "#B9FF2C";
       ctx.textAlign = "center";
-      ctx.fillText("GPU WEBGL2 RAYTRACED PDE 3D · [V] 2D", ARENA_WIDTH / 2, ARENA_HEIGHT - 21);
+      ctx.fillText(timeFrozen ? "❄️ TENET TIME-CRYSTAL FREEZE · WALK THROUGH 3D WAVES · [T] RESUME" : "GPU WEBGL2 VOLUMETRIC PDE 3D · [T] FREEZE · [V] 2D", ARENA_WIDTH / 2, ARENA_HEIGHT - 21);
       ctx.restore();
 
       ctx.restore();
@@ -1010,7 +1015,7 @@ export const ArenaCanvas: React.FC<Props> = ({
     }
 
     ctx.restore();
-  }, [state, viewMode, blackout, view3D, prisms, trmTriggerSeq, compact]);
+  }, [state, viewMode, blackout, view3D, timeFrozen, prisms, trmTriggerSeq, compact]);
 
   const toArenaCoords = (e: React.MouseEvent<HTMLCanvasElement>): [number, number] => {
     const rect = e.currentTarget.getBoundingClientRect();

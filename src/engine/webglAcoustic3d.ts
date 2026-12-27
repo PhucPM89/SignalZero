@@ -36,6 +36,7 @@ uniform vec4 u_prism0;                   // x, y, active(0..1), 0
 uniform vec4 u_prism1;                   // x, y, active(0..1), 0
 uniform float u_fireFlash;               // 0..1 muzzle flash
 uniform float u_goldCharge;              // 0..1 constructive interference phase charge
+uniform float u_timeFrozen;              // 1.0 = TENET Acoustic Time-Crystal Freeze active!
 uniform sampler2D u_waveTex;             // R=P1 lime, G=P2 crimson, B=gold interference, A=TRM cyan
 
 vec4 sampleWave(vec2 wp) {
@@ -238,6 +239,27 @@ void main() {
     }
   }
 
+  // 5b. TRUE 3D VOLUMETRIC ACOUSTIC WAVEFRONT RAYMARCHING THROUGH MID-AIR!
+  // Lets you literally WALK INSIDE frozen/propagating 3D acoustic waves like Tenet/Matrix!
+  vec3 volGlow = vec3(0.0);
+  float marchMax = min(bestT, 560.0);
+  const int STEPS = 18;
+  float stepLen = marchMax / float(STEPS);
+  for (int s = 1; s <= STEPS; s++) {
+    float mt = (float(s) - 0.5) * stepLen;
+    vec3 mp = ro + rd * mt;
+    if (mp.z < 2.0 || mp.z > wallH - 2.0) continue;
+    vec4 mw = sampleWave(mp.xy);
+    float mag = mw.r + mw.g + mw.b * 1.6 + mw.a * 1.4;
+    if (mag > 0.16) {
+      // Sculpt suspended 3D acoustic standing-wave ribbons in mid-air (stronger during Time-Freeze!)
+      float zBand = 0.55 + 0.45 * sin(mp.z * 0.19 + (u_timeFrozen > 0.5 ? 0.0 : u_time * 5.0));
+      float freezeBoost = (u_timeFrozen > 0.5) ? 0.085 : 0.032;
+      volGlow += waveToColor(mw) * zBand * freezeBoost * exp(-mt * 0.0022);
+    }
+  }
+  col += volGlow;
+
   // 6. TRANSLUCENT 3D FROSTED ACOUSTIC GLASS PANEL OVERLAY (See enemy & corridors THROUGH glass!)
   if (hasGlass && glassT < bestT) {
     vec2 gSample = glassPos.xy - rd.xy * 6.0;
@@ -253,11 +275,16 @@ void main() {
     col += (vec3(0.72, 0.94, 1.0) + gWaveCol) * gEdge * 0.95 * gFog;
   }
 
-  // 7. Muzzle Flash & Constructive Phase-Overcharge Screen Edge Glow
+  // 7. Muzzle Flash & TENET Time-Crystal Freeze Chromatic Vignette
   if (u_fireFlash > 0.01) {
     float centerGlow = exp(-length(ndc) * 4.5) * u_fireFlash;
     vec3 fCol = mix(vec3(0.72, 1.0, 0.17), vec3(1.0, 0.85, 0.18), u_goldCharge);
     col += fCol * centerGlow * 0.95;
+  }
+  if (u_timeFrozen > 0.5) {
+    // Crisp crystalline cyan-indigo edge refraction when time-crystal freezes acoustic waves in 3D space!
+    float rimGlow = smoothstep(0.52, 1.15, length(ndc));
+    col = mix(col, col * vec3(0.84, 0.96, 1.18) + vec3(0.06, 0.28, 0.42) * rimGlow, 0.55);
   }
 
   // Filmic ACES-inspired tone-map + subtle vignette
@@ -337,7 +364,7 @@ export class WebGLAcoustic3DRenderer {
     const names = [
       "u_res", "u_arena", "u_camPos", "u_camAngle", "u_time", "u_blackout",
       "u_wallCount", "u_walls", "u_wallGlass", "u_enemy", "u_trmFocus",
-      "u_prism0", "u_prism1", "u_fireFlash", "u_goldCharge", "u_waveTex",
+      "u_prism0", "u_prism1", "u_fireFlash", "u_goldCharge", "u_timeFrozen", "u_waveTex",
     ];
     for (const n of names) this.loc[n] = gl.getUniformLocation(prog, n);
   }
@@ -358,6 +385,7 @@ export class WebGLAcoustic3DRenderer {
     prisms: AcousticPrism[];
     fireFlash: number;
     goldCharge: number;
+    timeFrozen?: boolean;
   }): boolean {
     const gl = this.gl;
     if (!gl || !this.prog || !this.waveTex) return false;
@@ -418,6 +446,7 @@ export class WebGLAcoustic3DRenderer {
     gl.uniform4f(this.loc.u_prism1, pr1?.x ?? 0, pr1?.y ?? 0, pr1 ? 1.0 : 0.0, 0);
     gl.uniform1f(this.loc.u_fireFlash, params.fireFlash);
     gl.uniform1f(this.loc.u_goldCharge, params.goldCharge);
+    gl.uniform1f(this.loc.u_timeFrozen, params.timeFrozen ? 1.0 : 0.0);
     gl.uniform1i(this.loc.u_waveTex, 0);
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);

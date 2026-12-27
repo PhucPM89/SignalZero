@@ -79,6 +79,7 @@ export default function App() {
   const [prisms, setPrisms] = useState<AcousticPrism[]>([]);
   const [trmTriggerSeq, setTrmTriggerSeq] = useState<number>(0);
   const [fps3DMode, setFps3DMode] = useState<boolean>(false);
+  const [timeFrozen, setTimeFrozen] = useState<boolean>(false);
   const fps3DModeRef = useRef<boolean>(false);
   const fpsYawRef = useRef<number>(0);
 
@@ -205,6 +206,8 @@ export default function App() {
           setTrmTriggerSeq((n) => n + 1);
           soundEngine.play({ kind: "win" });
         }
+      } else if (code === "KeyT") {
+        setTimeFrozen((v) => !v);
       } else if (code === "KeyV") {
         toggleFps3D();
       } else if (code === "KeyB") {
@@ -745,6 +748,7 @@ export default function App() {
             viewMode="player"
             blackout={blackoutMode}
             view3D={fps3DMode}
+            timeFrozen={timeFrozen}
             prisms={prisms}
             trmTriggerSeq={trmTriggerSeq}
             onMouseAim={(x, y) => {
@@ -909,7 +913,7 @@ export default function App() {
             </span>
           </div>
           <div className="hidden md:flex px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/10 items-center gap-2 text-white/50">
-            <span>[V] 3D FPS Sonar | [R] Time-Reversal | [Q] Prism | [F] PDE Ping | [B] Blackout</span>
+            <span>[V] 3D GPU | [T] Time-Freeze | [R] TRM | [Q] Prism | [F] Sonar | [B] Blackout</span>
           </div>
         </div>
       )}
