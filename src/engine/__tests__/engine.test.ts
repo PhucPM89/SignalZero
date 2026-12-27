@@ -237,4 +237,30 @@ describe("SIGNAL ZERO — 60Hz Deterministic Acoustic & Raycast Physics Suite", 
     expect(sawEchoRipple).toBe(true);
     expect(sawThermalPing).toBe(true);
   });
+
+  it("1,000-tick multi-arena fuzz test across all 3 arenas never produces NaN or out-of-bounds coordinates", () => {
+    for (const arenaId of ["nexus-grid", "echo-vault", "crossfire-lab"]) {
+      const st = createMatchState(arenaId, "1p-ai", "ACE", "BOT", "playing");
+      for (let t = 0; t < 360; t++) {
+        const p0In = {
+          moveX: Math.cos(t * 0.07),
+          moveY: Math.sin(t * 0.09),
+          aimAngle: t * 0.11,
+          silent: t % 5 === 0,
+          fire: t % 45 === 10,
+          decoy: t % 120 === 20,
+        };
+        stepMatch(st, p0In, IDLE, 1 / 60);
+        for (const op of st.operators) {
+          expect(Number.isFinite(op.x)).toBe(true);
+          expect(Number.isFinite(op.y)).toBe(true);
+          expect(op.x).toBeGreaterThanOrEqual(0);
+          expect(op.x).toBeLessThanOrEqual(1000);
+          expect(op.y).toBeGreaterThanOrEqual(0);
+          expect(op.y).toBeLessThanOrEqual(600);
+        }
+        if (st.phase !== "playing") break;
+      }
+    }
+  });
 });

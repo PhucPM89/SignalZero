@@ -129,6 +129,13 @@ export default function App() {
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
       const code = e.code;
       keysRef.current.add(code);
+      if (code === "Escape" && stateRef.current.phase !== "attract") {
+        resetToAttract();
+        return;
+      }
+      if (code === "ArrowUp" || code === "ArrowDown" || code === "ArrowLeft" || code === "ArrowRight") {
+        e.preventDefault();
+      }
       if (code === "Space") {
         e.preventDefault();
         pendingFire0Ref.current = true;
@@ -450,7 +457,7 @@ export default function App() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1">
           <div className="lg:col-span-8 flex flex-col gap-3">
             {/* Scoreboard Banner */}
-            <div className="grid grid-cols-3 items-center rounded-xl border border-slate-800 bg-slate-950/80 px-5 py-3 font-mono">
+            <div className="grid grid-cols-3 items-center rounded-xl border border-[#1E1E24] bg-[#0D0E12] px-5 py-3 font-mono">
               <div className="flex items-center gap-3">
                 <span className="text-2xl font-black text-cyan-400">{p0.roundsWon}</span>
                 <div>
@@ -483,7 +490,7 @@ export default function App() {
 
           <div className="lg:col-span-4 flex flex-col gap-4">
             {/* Live Crowd Tension ECG */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4">
+            <div className="rounded-xl border border-[#1E1E24] bg-[#0D0E12] p-4">
               <div className="flex items-center justify-between font-mono text-xs mb-2">
                 <span className="text-rose-400 font-bold flex items-center gap-1.5">
                   <Activity className="w-4 h-4" /> CROWD TENSION ECG
@@ -503,7 +510,7 @@ export default function App() {
             </div>
 
             {/* Booth Leaderboard */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 flex-1">
+            <div className="rounded-xl border border-[#1E1E24] bg-[#0D0E12] p-4 flex-1">
               <div className="flex items-center justify-between font-mono text-xs text-amber-300 font-bold mb-3">
                 <span className="flex items-center gap-1.5">
                   <Trophy className="w-4 h-4" /> BOOTH TOP LEADERBOARD
@@ -517,7 +524,7 @@ export default function App() {
                     className={`flex items-center justify-between px-3 py-2 rounded-lg border font-mono text-xs ${
                       idx === 0
                         ? "bg-amber-500/10 border-amber-400/50 text-amber-200"
-                        : "bg-slate-900/70 border-slate-800 text-slate-300"
+                        : "bg-slate-900/70 border-[#1E1E24] text-slate-300"
                     }`}
                   >
                     <span className="flex items-center gap-2.5">
@@ -543,8 +550,8 @@ export default function App() {
   // ===================== SCREEN 3: BOOTH STAFF OPS CONSOLE =====================
   if (screen === "ops") {
     return (
-      <div className="min-h-screen bg-[#060912] text-slate-100 p-6 max-w-4xl mx-auto space-y-5">
-        <header className="flex items-center justify-between border-b border-slate-800 pb-4">
+      <div className="min-h-screen bg-[#050608] text-[#F4F4F5] p-6 max-w-4xl mx-auto space-y-5">
+        <header className="flex items-center justify-between border-b border-[#1E1E24] pb-4">
           <div className="flex items-center gap-2.5">
             <Settings className="w-6 h-6 text-amber-400" />
             <div>
@@ -566,7 +573,7 @@ export default function App() {
         </header>
 
         <div className="grid md:grid-cols-2 gap-5">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-3">
+          <div className="rounded-xl border border-[#1E1E24] bg-[#0D0E12] p-4 space-y-3">
             <h2 className="text-xs font-mono font-bold text-cyan-300 flex items-center gap-1.5">
               <Users className="w-4 h-4" /> LIVE BOOTH FAN QUEUE ({queue.length})
             </h2>
@@ -597,7 +604,7 @@ export default function App() {
                 <div className="text-xs text-slate-500 font-mono py-3 text-center">Queue empty — add walk-up booth fans above.</div>
               ) : (
                 queue.map((q, idx) => (
-                  <div key={q.id} className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono">
+                  <div key={q.id} className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900 border border-[#1E1E24] text-xs font-mono">
                     <span>
                       #{idx + 1} <strong className="text-white">{q.tag}</strong>
                     </span>
@@ -616,7 +623,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-3">
+          <div className="rounded-xl border border-[#1E1E24] bg-[#0D0E12] p-4 space-y-3">
             <h2 className="text-xs font-mono font-bold text-amber-300">REMOTE KIOSK CONTROLS</h2>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -632,7 +639,7 @@ export default function App() {
                 Reset Daily Board
               </button>
             </div>
-            <div className="text-[11px] font-mono text-slate-400 bg-slate-900/60 border border-slate-800 rounded-lg p-3 leading-relaxed">
+            <div className="text-[11px] font-mono text-slate-400 bg-slate-900/60 border border-[#1E1E24] rounded-lg p-3 leading-relaxed">
               Multi-screen Booth OS syncs instantly via browser <code>BroadcastChannel</code> with <strong>zero internet / Wi-Fi required</strong>. Open <code>?screen=play</code> on the player monitor and <code>?screen=broadcast</code> on the overhead crowd screen.
             </div>
           </div>
@@ -646,7 +653,7 @@ export default function App() {
     <div className="relative h-screen w-screen overflow-hidden bg-[#050608] text-[#F4F4F5] select-none">
       {/* FULL-BLEED EDGE-TO-EDGE ARENA CANVAS */}
       <div className="absolute inset-0 flex items-center justify-center p-2 md:p-5 bg-[radial-gradient(ellipse_at_center,_rgba(185,255,44,0.05)_0%,_rgba(5,6,8,1)_72%)]">
-        <div className="w-full max-w-[1380px] aspect-[1000/600] relative">
+        <div className="w-full max-w-[min(1380px,calc((100vh-28px)*1000/600))] aspect-[1000/600] relative">
           <ArenaCanvas
             state={renderState}
             viewMode="player"
@@ -700,6 +707,15 @@ export default function App() {
 
       {/* FLOATING TOP-RIGHT GHOST ICON CONTROLS */}
       <div className="fixed top-4 right-5 z-20 flex items-center gap-1.5">
+        {renderState.phase !== "attract" && (
+          <button
+            onClick={resetToAttract}
+            className="px-2.5 py-1.5 rounded-full bg-black/65 backdrop-blur-md border border-white/15 hover:border-white/40 text-white/80 hover:text-white text-[10.5px] font-mono font-bold transition"
+            title="Exit match to menu (ESC)"
+          >
+            Menu [ESC]
+          </button>
+        )}
         <button
           onClick={handleToggleMic}
           className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-mono font-bold border inline-flex items-center gap-1.5 backdrop-blur-md transition ${

@@ -518,7 +518,8 @@ export const ArenaCanvas: React.FC<Props> = ({
       true;
 
     drawOperator(p0, true, p0Visible);
-    drawOperator(p1, false, state.mode === "2p-duel" ? xray || !p1.alive || p1VisibleToP0 : p1VisibleToP0);
+    // In 2P local duel on a shared screen, P2 must see their own operator to steer; in 1P/Ghost Boss, enemy stays hidden in Fog-of-War!
+    drawOperator(p1, false, state.mode === "2p-duel" ? true : p1VisibleToP0);
 
     // 9. Swiss Editorial Corner Frame Tag (Killcam ONLY — avoids overlapping full-bleed floating HUD!)
     if (isKillcam) {
