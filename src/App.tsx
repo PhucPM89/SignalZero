@@ -672,7 +672,7 @@ export default function App() {
           SIGNAL <span className="text-[#B9FF2C]">ZERO</span>
         </span>
         <span className="hidden sm:inline text-[10px] font-mono text-white/40 uppercase">
-          ? {ARENAS.find((a) => a.id === renderState.arenaId)?.name}
+          / {ARENAS.find((a) => a.id === renderState.arenaId)?.name}
         </span>
       </div>
 
@@ -688,7 +688,7 @@ export default function App() {
             {renderState.roundClockSec.toFixed(1)}
           </div>
           <div className="text-[9px] font-mono text-white/45 tracking-widest uppercase">
-            R{renderState.roundNumber} ? FT{renderState.roundsToWin}
+            R{renderState.roundNumber} / FT{renderState.roundsToWin}
           </div>
         </div>
 
@@ -731,7 +731,7 @@ export default function App() {
           className="px-2.5 py-1.5 rounded-full bg-[#FF2A5F]/90 hover:bg-[#FF2A5F] text-white text-[10.5px] font-mono font-bold inline-flex items-center gap-1 transition"
           title="Open Dedicated Crowd Broadcast Screen (?screen=broadcast)"
         >
-          <Monitor className="w-3.5 h-3.5" /> Crowd ?
+          <Monitor className="w-3.5 h-3.5" /> Crowd Feed
         </button>
 
         <button
@@ -777,7 +777,7 @@ export default function App() {
             </span>
           </div>
           <div className="hidden md:flex px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/10 items-center gap-2 text-white/50">
-            <span>SHIFT Silent ? Wallbang Glass +550</span>
+            <span>SHIFT Silent | Wallbang Glass +550</span>
           </div>
         </div>
       )}
