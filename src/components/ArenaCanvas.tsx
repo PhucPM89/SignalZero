@@ -428,7 +428,7 @@ export const ArenaCanvas: React.FC<Props> = ({
     }
 
     // 4b-3D. TRUE 60FPS GPU WEBGL2 GLSL 3D RAYTRACED ACOUSTIC-PDE ECHOLOCATION VIEW ([V])!
-    if (view3D && !xray && state.phase === "playing" && p0.alive) {
+    if (view3D && ((state.phase === "playing" && !xray && p0.alive) || (isKillcam && viewMode === "player"))) {
       const fov = 1.24;
       const horizonY = ARENA_HEIGHT * 0.5;
 
@@ -449,9 +449,9 @@ export const ArenaCanvas: React.FC<Props> = ({
         gpu.isReady() &&
         gpu.render({
           arena,
-          camX: p0.x,
-          camY: p0.y,
-          camAngle: p0.angle,
+          camX: isKillcam ? (p0.alive ? p0.x : p1.x) : p0.x,
+          camY: isKillcam ? (p0.alive ? p0.y : p1.y) : p0.y,
+          camAngle: isKillcam ? (p0.alive ? p0.angle : p1.angle) : p0.angle,
           timeSec: state.tick / 60,
           blackout,
           field: wState.field,
@@ -615,7 +615,7 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.font = "800 9.5px 'JetBrains Mono', monospace";
       ctx.fillStyle = "#B9FF2C";
       ctx.textAlign = "center";
-      ctx.fillText(timeFrozen ? "❄️ TENET TIME-CRYSTAL FREEZE · WALK THROUGH 3D WAVES · [T] RESUME" : "GPU WEBGL2 VOLUMETRIC PDE 3D · [T] FREEZE · [V] 2D", ARENA_WIDTH / 2, ARENA_HEIGHT - 21);
+      ctx.fillText(isKillcam ? "🎬 3D GPU BULLET-TIME KILLCAM (0.42× SLOW-MO)" : timeFrozen ? "❄️ TENET TIME-CRYSTAL FREEZE · WALK THROUGH 3D WAVES · [T] RESUME" : "GPU WEBGL2 VOLUMETRIC PDE 3D · [T] FREEZE · [V] 2D", ARENA_WIDTH / 2, ARENA_HEIGHT - 21);
       ctx.restore();
 
       ctx.restore();
