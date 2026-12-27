@@ -79,6 +79,21 @@ export default function App() {
   const [prisms, setPrisms] = useState<AcousticPrism[]>([]);
   const [trmTriggerSeq, setTrmTriggerSeq] = useState<number>(0);
   const [fps3DMode, setFps3DMode] = useState<boolean>(false);
+  const fps3DModeRef = useRef<boolean>(false);
+  const fpsYawRef = useRef<number>(0);
+
+  const toggleFps3D = () => {
+    setFps3DMode((prev) => {
+      const next = !prev;
+      fps3DModeRef.current = next;
+      if (next) {
+        fpsYawRef.current = stateRef.current.operators[0].angle;
+      } else if (document.pointerLockElement) {
+        document.exitPointerLock?.();
+      }
+      return next;
+    });
+  };
   const [micLevel, setMicLevel] = useState<number>(0);
   const voiceCooldownRef = useRef<number>(0);
 
@@ -109,6 +124,7 @@ export default function App() {
     setArenaId(nextArenaId);
     setSavedScore(false);
     setPrisms([]);
+    fpsYawRef.current = 0;
     const fresh = createMatchState(
       nextArenaId,
       mode,
@@ -190,7 +206,7 @@ export default function App() {
           soundEngine.play({ kind: "win" });
         }
       } else if (code === "KeyV") {
-        setFps3DMode((v) => !v);
+        toggleFps3D();
       } else if (code === "KeyB") {
         setBlackoutMode((v) => !v);
       } else if (code === "KeyE") {
@@ -287,12 +303,28 @@ export default function App() {
 
           let mx0 = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0);
           let my0 = (keys.has("KeyS") ? 1 : 0) - (keys.has("KeyW") ? 1 : 0);
-          const aim0 =
-            st.mode === "1p-ai" || st.mode === "ghost-boss"
-              ? Math.atan2(mouseArenaRef.current.y - p0.y, mouseArenaRef.current.x - p0.x)
-              : mx0 !== 0 || my0 !== 0
-              ? Math.atan2(my0, mx0)
-              : p0.angle;
+          let aim0: number;
+
+          if (fps3DModeRef.current && (st.mode === "1p-ai" || st.mode === "ghost-boss")) {
+            // TRUE FIRST-PERSON 3D FPS CONTROLS:
+            // Mouse Right (+deltaX) or ArrowRight turns clockwise (+yaw); Mouse Left / ArrowLeft turns left (-yaw)
+            const keyTurn = (keys.has("ArrowRight") ? 1 : 0) - (keys.has("ArrowLeft") ? 1 : 0);
+            if (keyTurn !== 0) fpsYawRef.current += keyTurn * 2.6 * FIXED_DT;
+            aim0 = fpsYawRef.current;
+
+            // Camera-relative WASD: W=Forward, S=Back, D=Strafe Right, A=Strafe Left
+            const fwd = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0);
+            const strafe = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0);
+            mx0 = fwd * Math.cos(aim0) - strafe * Math.sin(aim0);
+            my0 = fwd * Math.sin(aim0) + strafe * Math.cos(aim0);
+          } else {
+            aim0 =
+              st.mode === "1p-ai" || st.mode === "ghost-boss"
+                ? Math.atan2(mouseArenaRef.current.y - p0.y, mouseArenaRef.current.x - p0.x)
+                : mx0 !== 0 || my0 !== 0
+                ? Math.atan2(my0, mx0)
+                : p0.angle;
+          }
 
           const inp0: PlayerInput = {
             moveX: mx0,
@@ -718,6 +750,9 @@ export default function App() {
             onMouseAim={(x, y) => {
               mouseArenaRef.current = { x, y };
             }}
+            onMouseDelta3D={(dx) => {
+              fpsYawRef.current += dx * 0.0042;
+            }}
             onMouseFire={() => {
               pendingFire0Ref.current = true;
             }}
@@ -775,7 +810,7 @@ export default function App() {
           </button>
         )}
         <button
-          onClick={() => setFps3DMode((v) => !v)}
+          onClick={toggleFps3D}
           className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-mono font-bold border inline-flex items-center gap-1.5 backdrop-blur-md transition ${
             fps3DMode
               ? "bg-[#38BDF8] border-[#38BDF8] text-[#050608]"

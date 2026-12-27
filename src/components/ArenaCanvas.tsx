@@ -31,6 +31,7 @@ interface Props {
   prisms?: AcousticPrism[];
   trmTriggerSeq?: number;
   onMouseAim?: (arenaX: number, arenaY: number) => void;
+  onMouseDelta3D?: (deltaX: number) => void;
   onMouseFire?: () => void;
   onMouseDecoy?: () => void;
   compact?: boolean;
@@ -44,11 +45,13 @@ export const ArenaCanvas: React.FC<Props> = ({
   prisms = [],
   trmTriggerSeq = 0,
   onMouseAim,
+  onMouseDelta3D,
   onMouseFire,
   onMouseDecoy,
   compact = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lastClientXRef = useRef<number | null>(null);
   const waveRef = useRef<{
     arenaId: string;
     shatteredKey: string;
@@ -1001,11 +1004,31 @@ export const ArenaCanvas: React.FC<Props> = ({
       width={ARENA_WIDTH}
       height={ARENA_HEIGHT}
       onMouseMove={(e) => {
+        if (view3D && onMouseDelta3D) {
+          let dx = 0;
+          if (document.pointerLockElement === e.currentTarget) {
+            dx = e.movementX;
+          } else {
+            if (lastClientXRef.current !== null) {
+              dx = e.clientX - lastClientXRef.current;
+            }
+            lastClientXRef.current = e.clientX;
+          }
+          if (dx !== 0) onMouseDelta3D(dx);
+          return;
+        }
+        lastClientXRef.current = null;
         if (!onMouseAim) return;
         const [x, y] = toArenaCoords(e);
         onMouseAim(x, y);
       }}
+      onMouseLeave={() => {
+        lastClientXRef.current = null;
+      }}
       onMouseDown={(e) => {
+        if (view3D && e.button === 0 && document.pointerLockElement !== e.currentTarget) {
+          e.currentTarget.requestPointerLock?.();
+        }
         if (e.button === 0 && onMouseFire) onMouseFire();
         if (e.button === 2 && onMouseDecoy) onMouseDecoy();
       }}
