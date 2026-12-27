@@ -520,25 +520,22 @@ export const ArenaCanvas: React.FC<Props> = ({
     drawOperator(p0, true, p0Visible);
     drawOperator(p1, false, state.mode === "2p-duel" ? xray || !p1.alive || p1VisibleToP0 : p1VisibleToP0);
 
-    // 9. Swiss Editorial Corner Frame Tag
-    ctx.save();
-    const tag = isKillcam
-      ? "0.4× X-RAY KILLCAM"
-      : xray
-      ? "CROWD X-RAY FEED"
-      : "PLAYER BLIND FEED";
-    const tagCol = isKillcam ? "#FACC15" : xray ? "#B9FF2C" : "#A1A1AA";
-    ctx.font = "800 10px 'JetBrains Mono', monospace";
-    const tw = ctx.measureText(tag).width + 18;
-    ctx.fillStyle = "rgba(6, 6, 8, 0.88)";
-    ctx.fillRect(14, 12, tw, 22);
-    ctx.fillStyle = tagCol;
-    ctx.fillRect(14, 12, 3, 22);
-    ctx.fillStyle = "#F4F4F5";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(tag, 23, 23);
-    ctx.restore();
+    // 9. Swiss Editorial Corner Frame Tag (Killcam ONLY — avoids overlapping full-bleed floating HUD!)
+    if (isKillcam) {
+      ctx.save();
+      const tag = "0.4x X-RAY KILLCAM";
+      ctx.font = "800 10.5px 'JetBrains Mono', monospace";
+      const tw = ctx.measureText(tag).width + 20;
+      ctx.fillStyle = "rgba(6, 6, 8, 0.9)";
+      ctx.fillRect(14, ARENA_HEIGHT - 36, tw, 22);
+      ctx.fillStyle = "#FACC15";
+      ctx.fillRect(14, ARENA_HEIGHT - 36, 3, 22);
+      ctx.fillStyle = "#F4F4F5";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(tag, 24, ARENA_HEIGHT - 25);
+      ctx.restore();
+    }
 
     // 10. Countdown Overlay
     if (state.phase === "countdown") {

@@ -641,330 +641,302 @@ export default function App() {
     );
   }
 
-  // ===================== SCREEN 1: MAIN BOOTH KIOSK (+ JUDGE SPLIT X-RAY) =====================
+  // ===================== SCREEN 1: 100VH FULL-BLEED ARCADE CABINET (+ FLOATING X-RAY PiP) =====================
   return (
-    <div className="min-h-screen flex flex-col bg-[#060608] text-[#F4F4F5]">
-      {/* RAZOR-THIN SWISS-BRUTALIST BOOTH TOP BAR */}
-      <header className="border-b border-[#1E1E24] bg-[#060608]">
-        <div className="max-w-[1620px] mx-auto px-5 h-12 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-7 h-7 rounded-[3px] bg-[#B9FF2C] flex items-center justify-center">
-              <Crosshair className="w-4 h-4 text-[#060608] stroke-[2.8]" />
-            </div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-sm font-black tracking-widest text-white uppercase">
-                SIGNAL <span className="text-[#B9FF2C]">ZERO</span>
-              </h1>
-              <span className="hidden md:inline text-[10.5px] font-mono text-[#71717A]">
-                100% ORIGINAL IP · 60HZ ACOUSTIC ECHO ENGINE · OFFLINE 3-SCREEN BOOTH OS
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={handleToggleMic}
-              className={`px-2.5 py-1 rounded text-[11px] font-mono font-bold border inline-flex items-center gap-1.5 transition ${
-                micEnabled
-                  ? "bg-[#FACC15] border-[#FACC15] text-[#060608]"
-                  : "bg-[#111216] hover:border-[#52525B] border-[#27272A] text-[#A1A1AA] hover:text-white"
-              }`}
-              title="Enable live microphone voice-sonar: talking exposes your location!"
-            >
-              {micEnabled ? <Mic className="w-3.5 h-3.5 animate-pulse" /> : <MicOff className="w-3.5 h-3.5" />}
-              {micEnabled ? `MIC ${Math.round(micLevel * 100)}%` : "MIC STEALTH"}
-            </button>
-
-            <button
-              onClick={() => setJudgeSplitView((v) => !v)}
-              className={`px-2.5 py-1 rounded text-[11px] font-mono font-bold border inline-flex items-center gap-1.5 transition ${
-                judgeSplitView
-                  ? "bg-[#F4F4F5] border-[#F4F4F5] text-[#060608]"
-                  : "bg-[#111216] border-[#27272A] text-[#A1A1AA] hover:text-white"
-              }`}
-              title="Preview both Player Fog-of-War Kiosk AND Overhead Crowd X-Ray Monitor side-by-side"
-            >
-              <SplitSquareHorizontal className="w-3.5 h-3.5" />
-              {judgeSplitView ? "SPLIT X-RAY" : "SINGLE VIEW"}
-            </button>
-
-            <button
-              onClick={() => window.open(`${window.location.pathname}?screen=broadcast`, "_blank")}
-              className="px-2.5 py-1 rounded bg-[#FF2A5F] hover:bg-[#E11D48] text-white text-[11px] font-mono font-bold inline-flex items-center gap-1.5 transition"
-            >
-              <Monitor className="w-3.5 h-3.5" /> CROWD FEED
-            </button>
-
-            <button
-              onClick={() => switchScreen("ops")}
-              className="px-2.5 py-1 rounded bg-[#111216] hover:border-[#52525B] border border-[#27272A] text-[#A1A1AA] hover:text-white text-[11px] font-mono inline-flex items-center gap-1"
-            >
-              <Settings className="w-3.5 h-3.5" /> OPS
-            </button>
-
-            <button
-              onClick={handleToggleMute}
-              className="p-1.5 rounded bg-[#111216] border border-[#27272A] text-[#A1A1AA] hover:text-white"
-              aria-label="Toggle WebAudio sound"
-            >
-              {muted ? <VolumeX className="w-3.5 h-3.5 text-[#FF2A5F]" /> : <Volume2 className="w-3.5 h-3.5 text-[#B9FF2C]" />}
-            </button>
-          </div>
+    <div className="relative h-screen w-screen overflow-hidden bg-[#050608] text-[#F4F4F5] select-none">
+      {/* FULL-BLEED EDGE-TO-EDGE ARENA CANVAS */}
+      <div className="absolute inset-0 flex items-center justify-center p-2 md:p-5 bg-[radial-gradient(ellipse_at_center,_rgba(185,255,44,0.05)_0%,_rgba(5,6,8,1)_72%)]">
+        <div className="w-full max-w-[1380px] aspect-[1000/600] relative">
+          <ArenaCanvas
+            state={renderState}
+            viewMode="player"
+            onMouseAim={(x, y) => {
+              mouseArenaRef.current = { x, y };
+            }}
+            onMouseFire={() => {
+              pendingFire0Ref.current = true;
+            }}
+            onMouseDecoy={() => {
+              pendingDecoy0Ref.current = true;
+            }}
+          />
         </div>
-      </header>
+      </div>
 
-      {/* MAIN FULL-BLEED ARCADE STAGE */}
-      <main className="flex-1 max-w-[1620px] w-full mx-auto px-5 py-3 flex flex-col gap-3">
-        {/* LIVE INDUSTRIAL SCOREBOARD STRIP */}
-        <div className="grid grid-cols-3 items-center rounded-md border border-[#1E1E24] bg-[#0D0E12] px-4 py-2 font-mono">
-          <div className="flex items-center gap-3.5">
-            <span className="text-2xl font-black text-[#B9FF2C] leading-none">{p0.roundsWon}</span>
-            <div>
-              <div className="text-xs font-bold text-white flex items-center gap-2">
-                {p0.name}
-                <span className="text-[10.5px] text-[#B9FF2C]">{p0.score} PTS</span>
-              </div>
-              <div className="text-[10px] text-[#71717A]">
-                DECOY {p0.decoyCooldown <= 0 ? <span className="text-[#FACC15] font-bold">RDY [E/RMB]</span> : `${p0.decoyCooldown.toFixed(1)}s`}
-                {" · "}RAIL {p0.fireCooldown <= 0 ? <span className="text-[#B9FF2C] font-bold">RDY [LMB]</span> : `${p0.fireCooldown.toFixed(1)}s`}
-              </div>
-            </div>
+      {/* FLOATING TOP-LEFT MINIMAL BRAND WATERMARK */}
+      <div className="fixed top-4 left-5 z-20 flex items-center gap-2.5 pointer-events-none">
+        <div className="w-6 h-6 rounded-[3px] bg-[#B9FF2C] flex items-center justify-center">
+          <Crosshair className="w-3.5 h-3.5 text-[#050608] stroke-[2.8]" />
+        </div>
+        <span className="font-display text-lg font-black tracking-[0.14em] text-white uppercase">
+          SIGNAL <span className="text-[#B9FF2C]">ZERO</span>
+        </span>
+        <span className="hidden sm:inline text-[10px] font-mono text-white/40 uppercase">
+          ? {ARENAS.find((a) => a.id === renderState.arenaId)?.name}
+        </span>
+      </div>
+
+      {/* FLOATING TOP-CENTER DIEGETIC BROADCAST SCOREBOARD */}
+      <div className="fixed top-3.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-6 px-6 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/10">
+        <div className="flex items-center gap-3">
+          <span className="text-[11px] font-mono font-bold text-white/70">{p0.name}</span>
+          <span className="font-display text-3xl font-black text-[#B9FF2C] leading-none">{p0.roundsWon}</span>
+        </div>
+
+        <div className="text-center border-x border-white/10 px-5">
+          <div className="font-display text-2xl font-black text-white leading-none tracking-wider">
+            {renderState.roundClockSec.toFixed(1)}
           </div>
-
-          <div className="text-center">
-            <div className="text-[10px] text-[#71717A] uppercase tracking-widest">
-              {ARENAS.find((a) => a.id === renderState.arenaId)?.name} · R{renderState.roundNumber} (FT{renderState.roundsToWin})
-            </div>
-            <div className="text-2xl font-black text-white leading-none mt-0.5">
-              {renderState.roundClockSec.toFixed(1)}<span className="text-xs text-[#71717A] ml-0.5">S</span>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-3.5 text-right">
-            <div>
-              <div className="text-xs font-bold text-white flex items-center justify-end gap-2">
-                <span className="text-[10.5px] text-[#FF2A5F]">{p1.score} PTS</span>
-                {p1.name}
-              </div>
-              <div className="text-[10px] text-[#71717A]">
-                CROWD TENSION <span className="text-[#FF2A5F] font-bold">{renderState.tensionScore}%</span>
-              </div>
-            </div>
-            <span className="text-2xl font-black text-[#FF2A5F] leading-none">{p1.roundsWon}</span>
+          <div className="text-[9px] font-mono text-white/45 tracking-widest uppercase">
+            R{renderState.roundNumber} ? FT{renderState.roundsToWin}
           </div>
         </div>
 
-        {/* LIVE CASTER BANNER */}
-        {renderState.callout && renderState.phase !== "attract" && (
-          <div className="rounded-md border-l-4 border-[#B9FF2C] bg-[#111216] border border-[#222229] px-4 py-1.5 flex items-center justify-between">
-            <span className="text-xs font-mono font-black tracking-wider text-[#B9FF2C] flex items-center gap-2 uppercase">
-              <Zap className="w-3.5 h-3.5" /> {renderState.callout.headline}
+        <div className="flex items-center gap-3">
+          <span className="font-display text-3xl font-black text-[#FF2A5F] leading-none">{p1.roundsWon}</span>
+          <span className="text-[11px] font-mono font-bold text-white/70">{p1.name}</span>
+        </div>
+      </div>
+
+      {/* FLOATING TOP-RIGHT GHOST ICON CONTROLS */}
+      <div className="fixed top-4 right-5 z-20 flex items-center gap-1.5">
+        <button
+          onClick={handleToggleMic}
+          className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-mono font-bold border inline-flex items-center gap-1.5 backdrop-blur-md transition ${
+            micEnabled
+              ? "bg-[#FACC15] border-[#FACC15] text-[#050608]"
+              : "bg-black/60 border-white/10 text-white/70 hover:text-white hover:border-white/30"
+          }`}
+          title="Microphone Voice-Sonar: talking exposes your location!"
+        >
+          {micEnabled ? <Mic className="w-3.5 h-3.5 animate-pulse" /> : <MicOff className="w-3.5 h-3.5" />}
+          {micEnabled ? `${Math.round(micLevel * 100)}%` : "Mic"}
+        </button>
+
+        <button
+          onClick={() => setJudgeSplitView((v) => !v)}
+          className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-mono font-bold border inline-flex items-center gap-1.5 backdrop-blur-md transition ${
+            judgeSplitView
+              ? "bg-white text-[#050608] border-white"
+              : "bg-black/60 border-white/10 text-white/70 hover:text-white"
+          }`}
+          title="Toggle Floating Overhead Crowd X-Ray Picture-in-Picture Monitor"
+        >
+          <SplitSquareHorizontal className="w-3.5 h-3.5" />
+          X-Ray PiP
+        </button>
+
+        <button
+          onClick={() => window.open(`${window.location.pathname}?screen=broadcast`, "_blank")}
+          className="px-2.5 py-1.5 rounded-full bg-[#FF2A5F]/90 hover:bg-[#FF2A5F] text-white text-[10.5px] font-mono font-bold inline-flex items-center gap-1 transition"
+          title="Open Dedicated Crowd Broadcast Screen (?screen=broadcast)"
+        >
+          <Monitor className="w-3.5 h-3.5" /> Crowd ?
+        </button>
+
+        <button
+          onClick={() => switchScreen("ops")}
+          className="p-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-white/70 hover:text-white"
+          title="Staff Queue & Booth Ops"
+        >
+          <Settings className="w-3.5 h-3.5" />
+        </button>
+
+        <button
+          onClick={handleToggleMute}
+          className="p-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-white/70 hover:text-white"
+          aria-label="Toggle WebAudio sound"
+        >
+          {muted ? <VolumeX className="w-3.5 h-3.5 text-[#FF2A5F]" /> : <Volume2 className="w-3.5 h-3.5 text-[#B9FF2C]" />}
+        </button>
+      </div>
+
+      {/* FLOATING CASTER CALLOUT TOAST (DURING LIVE ACTION) */}
+      {renderState.callout && renderState.phase !== "attract" && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-3 px-4 py-1 rounded-full bg-black/75 backdrop-blur-md border border-[#B9FF2C]/40">
+          <span className="font-display text-sm font-black tracking-wider text-[#B9FF2C] uppercase flex items-center gap-1.5">
+            <Zap className="w-3.5 h-3.5" /> {renderState.callout.headline}
+          </span>
+          <span className="text-[10.5px] font-mono text-white/70">{renderState.callout.subline}</span>
+        </div>
+      )}
+
+      {/* FLOATING BOTTOM-LEFT DIEGETIC ABILITY PILLS (LIVE PLAY ONLY) */}
+      {renderState.phase !== "attract" && (
+        <div className="fixed bottom-4 left-5 z-20 flex items-center gap-2 font-mono text-[11px] pointer-events-none">
+          <div className="px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/10 flex items-center gap-2">
+            <span className="text-white/45">RAIL [LMB]</span>
+            <span className={p0.fireCooldown <= 0 ? "text-[#B9FF2C] font-bold" : "text-white/60"}>
+              {p0.fireCooldown <= 0 ? "READY" : `${p0.fireCooldown.toFixed(1)}s`}
             </span>
-            <span className="text-[11px] font-mono text-[#A1A1AA]">{renderState.callout.subline}</span>
           </div>
-        )}
-
-        {/* ARENA CANVAS(ES): PLAYER FOG-OF-WAR + OPTIONAL LIVE CROWD X-RAY SPLIT VIEW */}
-        <div className={`relative grid gap-4 ${judgeSplitView ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1 max-w-[980px] mx-auto w-full"}`}>
-          <div className="relative">
-            <ArenaCanvas
-              state={renderState}
-              viewMode="player"
-              onMouseAim={(x, y) => {
-                mouseArenaRef.current = { x, y };
-              }}
-              onMouseFire={() => {
-                pendingFire0Ref.current = true;
-              }}
-              onMouseDecoy={() => {
-                pendingDecoy0Ref.current = true;
-              }}
-            />
-
-            {/* ATTRACT OVERLAY */}
-            {renderState.phase === "attract" && (
-              <div className="absolute inset-0 rounded-md bg-[#060608]/84 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center">
-                <span className="text-[10.5px] font-mono font-bold tracking-[0.22em] text-[#B9FF2C] uppercase mb-2">
-                  60-SECOND ACOUSTIC BOOTH DUEL
-                </span>
-                <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white mb-2.5 leading-[1.08]">
-                  THE CROWD SEES <span className="text-[#B9FF2C]">ALL</span>.<br />
-                  YOU HUNT BY <span className="text-[#FF2A5F]">SOUND</span>.
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-300 max-w-md mb-4 leading-relaxed">
-                  Sprinting emits expanding <strong className="text-cyan-300">Sonar Ripples</strong>. Hold{" "}
-                  <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-[11px]">SHIFT</kbd> to walk silently, launch{" "}
-                  <strong className="text-amber-300">Decoy Bluffs</strong> (<kbd className="px-1 py-0.5 rounded bg-slate-800 font-mono text-[11px]">E</kbd>/RMB), and fire{" "}
-                  <strong className="text-rose-300">Rail-Ping Wallbangs</strong> through cyan acoustic glass!
-                </p>
-
-                {/* Arena Picker */}
-                <div className="flex flex-wrap justify-center gap-1.5 mb-5">
-                  {ARENAS.map((a) => (
-                    <button
-                      key={a.id}
-                      onClick={() => {
-                        setArenaId(a.id);
-                        stateRef.current = createMatchState(a.id, "1p-ai", "ALPHA", "GHOST-AI", "attract");
-                        setRenderState({ ...stateRef.current });
-                      }}
-                      className={`px-3 py-1 rounded text-[11px] font-mono border transition ${
-                        arenaId === a.id
-                          ? "bg-[#F4F4F5] border-[#F4F4F5] text-[#060608] font-bold"
-                          : "bg-[#111216] border-[#27272A] text-[#A1A1AA] hover:text-white"
-                      }`}
-                    >
-                      {a.name}
-                    </button>
-                  ))}
-                </div>
-
-                {/* 3-Letter Arcade Tag + Start Buttons */}
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <input
-                    value={playerTag}
-                    onChange={(e) => setPlayerTag(e.target.value.toUpperCase().slice(0, 3))}
-                    aria-label="Player 3-letter arcade tag"
-                    className="w-20 text-center bg-[#111216] border border-[#3F3F46] rounded py-2 text-sm font-mono font-black tracking-widest text-[#B9FF2C] uppercase outline-none focus:border-[#B9FF2C]"
-                  />
-                  <button
-                    onClick={() => startMatch("1p-ai", arenaId)}
-                    className="px-4 py-2 rounded bg-[#B9FF2C] hover:bg-[#C9FF57] text-[#060608] font-mono font-black text-xs inline-flex items-center gap-1.5 transition"
-                  >
-                    <Play className="w-3.5 h-3.5 fill-[#060608]" /> 1P VS AI
-                  </button>
-                  <button
-                    onClick={() => startMatch("ghost-boss", arenaId)}
-                    className="px-3.5 py-2 rounded bg-[#18181B] hover:bg-[#27272A] border border-[#FACC15]/70 text-[#FACC15] font-mono font-bold text-xs inline-flex items-center gap-1.5 transition"
-                    title={`Fight the recorded DNA clone of reigning #1 champion ${championGhost.tag} (${championGhost.archetype.title})`}
-                  >
-                    <Ghost className="w-3.5 h-3.5" /> BEAT #{championGhost.tag}
-                  </button>
-                  <button
-                    onClick={() => startMatch("2p-duel", arenaId)}
-                    className="px-3.5 py-2 rounded bg-[#FF2A5F] hover:bg-[#E11D48] text-white font-mono font-bold text-xs inline-flex items-center gap-1.5 transition"
-                  >
-                    <Users className="w-3.5 h-3.5" /> 2P BOOTH DUEL
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* MATCH OVER OVERLAY */}
-            {renderState.phase === "match_over" && (
-              <div className="absolute inset-0 rounded-xl bg-slate-950/86 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
-                <Award className="w-10 h-10 text-amber-400 mb-2" />
-                <div className="text-xs font-mono text-amber-300 uppercase tracking-widest mb-1">MATCH COMPLETE</div>
-                <h2 className="text-3xl font-black text-white mb-2">
-                  {renderState.winnerId === 0 ? `${p0.name} WINS!` : `${p1.name} WINS!`}
-                </h2>
-                <div className="flex gap-4 font-mono text-xs text-slate-300 mb-3">
-                  <span>SCORE: <strong className="text-emerald-300">{p0.score}</strong></span>
-                  <span>WALLBANGS: <strong className="text-amber-300">{p0.wallbangs}</strong></span>
-                  <span>BLIND SNIPES: <strong className="text-cyan-300">{p0.blindKills}</strong></span>
-                  <span>BAITS: <strong className="text-rose-300">{p0.decoysBaited}</strong></span>
-                </div>
-                <div className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-4 py-2 mb-3 text-center">
-                  <div className="text-[10px] font-mono text-cyan-300">PLAYSTYLE DNA ARCHETYPE</div>
-                  <div className="text-sm font-black text-white">{computePlayerArchetype().title}</div>
-                  <div className="text-[11px] text-slate-300">{computePlayerArchetype().tagline}</div>
-                </div>
-
-                {!savedScore ? (
-                  <div className="flex items-center gap-2 mb-4">
-                    <input
-                      value={playerTag}
-                      onChange={(e) => setPlayerTag(e.target.value.toUpperCase().slice(0, 3))}
-                      className="w-20 text-center bg-slate-900 border border-amber-400/60 rounded-lg py-1.5 text-sm font-mono font-black text-amber-200 uppercase"
-                    />
-                    <button
-                      onClick={handleSaveScore}
-                      className="px-4 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-mono font-bold text-xs hover:brightness-110"
-                    >
-                      POST TO BOOTH BOARD
-                    </button>
-                  </div>
-                ) : (
-                  <div className="text-xs font-mono text-emerald-300 mb-4">✓ Score synced live to Overhead Crowd Leaderboard!</div>
-                )}
-
-                <div className="flex gap-2.5">
-                  <button
-                    onClick={() => startMatch(matchMode, arenaId)}
-                    className="px-4 py-2 rounded-lg bg-cyan-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" /> PLAY AGAIN
-                  </button>
-                  <button
-                    onClick={handleDownloadScoutCard}
-                    className="px-3.5 py-2 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold text-xs inline-flex items-center gap-1.5"
-                  >
-                    <Download className="w-3.5 h-3.5" /> SCOUT CARD (.PNG)
-                  </button>
-                  <button
-                    onClick={resetToAttract}
-                    className="px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs"
-                  >
-                    NEXT FAN (ATTRACT)
-                  </button>
-                </div>
-              </div>
-            )}
+          <div className="px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/10 flex items-center gap-2">
+            <span className="text-white/45">DECOY [E]</span>
+            <span className={p0.decoyCooldown <= 0 ? "text-[#FACC15] font-bold" : "text-white/60"}>
+              {p0.decoyCooldown <= 0 ? "READY" : `${p0.decoyCooldown.toFixed(1)}s`}
+            </span>
           </div>
-
-          {/* RIGHT HALF IN DUAL-SCREEN JUDGE MODE: LIVE CROWD X-RAY GOD-VIEW + TENSION ECG + LEADERBOARD */}
-          {judgeSplitView && (
-            <div className="flex flex-col gap-3">
-              <ArenaCanvas state={renderState} viewMode="xray" />
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-md border border-[#1E1E24] bg-[#0D0E12] p-3">
-                  <div className="flex items-center justify-between text-[10px] font-mono text-[#FF2A5F] font-bold mb-1">
-                    <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" /> CROWD TENSION ECG</span>
-                    <span>{renderState.tensionScore}%</span>
-                  </div>
-                  <svg viewBox="0 0 240 42" className="w-full h-10">
-                    <polyline
-                      fill="none"
-                      stroke="#FF2A5F"
-                      strokeWidth="2"
-                      points={renderState.tensionHistory
-                        .map((v, i) => `${(i / Math.max(1, renderState.tensionHistory.length - 1)) * 240},${40 - (v / 100) * 36}`)
-                        .join(" ")}
-                    />
-                  </svg>
-                </div>
-
-                <div className="rounded-md border border-[#1E1E24] bg-[#0D0E12] p-3">
-                  <div className="flex items-center justify-between text-[10px] font-mono text-[#B9FF2C] font-bold mb-1.5">
-                    <span className="flex items-center gap-1"><Trophy className="w-3.5 h-3.5" /> BOOTH TOP 3</span>
-                    <span className="text-[#52525B]">OFFLINE SYNC</span>
-                  </div>
-                  <div className="space-y-1 font-mono text-[11px]">
-                    {leaderboard.slice(0, 3).map((r, i) => (
-                      <div key={r.id} className="flex justify-between text-[#A1A1AA]">
-                        <span>0{i + 1} <strong className="text-white">{r.tag}</strong></span>
-                        <span className="text-[#B9FF2C] font-bold">{r.score}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+          <div className="hidden md:flex px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/10 items-center gap-2 text-white/50">
+            <span>SHIFT Silent ? Wallbang Glass +550</span>
+          </div>
         </div>
+      )}
 
-        {/* MINIMAL CONTROLS FOOTER */}
-        <footer className="rounded-md border border-[#1E1E24] bg-[#0D0E12] px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-[#71717A]">
-          <div className="flex flex-wrap items-center gap-4">
-            <span><strong className="text-[#B9FF2C]">1P</strong> WASD · Mouse · LMB Rail · E/RMB Decoy · Shift Silent</span>
-            <span><strong className="text-[#FF2A5F]">2P</strong> Arrows · Enter Rail · / Decoy · R-Shift Silent</span>
+      {/* FLOATING BOTTOM-RIGHT PICTURE-IN-PICTURE CROWD X-RAY MONITOR (LIVE PLAY) */}
+      {judgeSplitView && renderState.phase !== "attract" && (
+        <div className="fixed bottom-4 right-5 z-20 w-[340px] sm:w-[390px] rounded-lg overflow-hidden bg-black/85 backdrop-blur-md border border-white/15 shadow-2xl">
+          <div className="px-3 py-1.5 flex items-center justify-between text-[10px] font-mono border-b border-white/10">
+            <span className="flex items-center gap-1.5 text-[#B9FF2C] font-bold">
+              <Eye className="w-3 h-3" /> OVERHEAD CROWD X-RAY
+            </span>
+            <span className="text-[#FF2A5F] font-bold">TENSION {renderState.tensionScore}%</span>
           </div>
-          <div className="flex items-center gap-1.5 text-[#A1A1AA]">
-            <Shield className="w-3.5 h-3.5 text-[#B9FF2C]" />
-            <span>Frosted Glass Shatters (+550 Wallbang) · Sonar Echoes Bounce off Concrete Walls</span>
+          <ArenaCanvas state={renderState} viewMode="xray" compact />
+        </div>
+      )}
+
+      {/* CINEMATIC FULL-SCREEN ATTRACT TITLE OVERLAY (DIRECTLY OVER LIVE AI DUEL!) */}
+      {renderState.phase === "attract" && (
+        <div className="fixed inset-0 z-30 bg-gradient-to-t from-[#050608]/95 via-[#050608]/68 to-[#050608]/55 backdrop-blur-[2px] flex flex-col items-center justify-center px-6 text-center">
+          <div className="text-[11px] font-mono font-bold tracking-[0.32em] text-[#B9FF2C] uppercase mb-3">
+            60-SECOND ACOUSTIC ESPORTS BOOTH DUEL
           </div>
-        </footer>
-      </main>
+          <h2 className="font-display text-6xl sm:text-8xl font-black tracking-tight text-white leading-[0.92] uppercase mb-4">
+            THE CROWD SEES <span className="text-[#B9FF2C]">ALL</span>.<br />
+            YOU HUNT BY <span className="text-[#FF2A5F]">SOUND</span>.
+          </h2>
+          <p className="text-sm text-white/70 max-w-lg mb-7 leading-relaxed">
+            Every sprint sends wall-bouncing <strong className="text-white">Sonar Echoes</strong>. Hold{" "}
+            <strong className="text-white">SHIFT</strong> to move silently, throw{" "}
+            <strong className="text-[#FACC15]">Decoys (E/RMB)</strong>, and shatter frosted acoustic glass with{" "}
+            <strong className="text-[#FF2A5F]">Wallbangs</strong>.
+          </p>
+
+          {/* Clean Arena Pills */}
+          <div className="flex flex-wrap justify-center gap-2 mb-6">
+            {ARENAS.map((a) => (
+              <button
+                key={a.id}
+                onClick={() => {
+                  setArenaId(a.id);
+                  stateRef.current = createMatchState(a.id, "1p-ai", "ALPHA", "GHOST-AI", "attract");
+                  setRenderState({ ...stateRef.current });
+                }}
+                className={`px-4 py-1.5 rounded-full text-xs font-mono border transition ${
+                  arenaId === a.id
+                    ? "bg-white border-white text-[#050608] font-bold"
+                    : "bg-black/50 border-white/15 text-white/65 hover:text-white"
+                }`}
+              >
+                {a.name}
+              </button>
+            ))}
+          </div>
+
+          {/* Primary Arcade CTA Row */}
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <input
+              value={playerTag}
+              onChange={(e) => setPlayerTag(e.target.value.toUpperCase().slice(0, 3))}
+              aria-label="Player 3-letter arcade tag"
+              className="w-20 text-center bg-black/70 border border-white/25 rounded-full py-2.5 text-sm font-mono font-black tracking-widest text-[#B9FF2C] uppercase outline-none focus:border-[#B9FF2C]"
+            />
+            <button
+              onClick={() => startMatch("1p-ai", arenaId)}
+              className="px-7 py-2.5 rounded-full bg-[#B9FF2C] hover:bg-[#CEFF62] text-[#050608] font-display text-lg font-black tracking-wider uppercase inline-flex items-center gap-2 shadow-[0_0_32px_rgba(185,255,44,0.28)] transition"
+            >
+              <Play className="w-4 h-4 fill-[#050608]" /> Play 1P vs AI
+            </button>
+            <button
+              onClick={() => startMatch("ghost-boss", arenaId)}
+              className="px-5 py-2.5 rounded-full bg-black/65 hover:bg-white/10 border border-[#FACC15]/70 text-[#FACC15] font-display text-lg font-bold tracking-wider uppercase inline-flex items-center gap-2 transition"
+              title={`Fight the recorded DNA clone of reigning #1 champion ${championGhost.tag}`}
+            >
+              <Ghost className="w-4 h-4" /> Beat #{championGhost.tag}
+            </button>
+            <button
+              onClick={() => startMatch("2p-duel", arenaId)}
+              className="px-5 py-2.5 rounded-full bg-[#FF2A5F] hover:bg-[#E11D48] text-white font-display text-lg font-bold tracking-wider uppercase inline-flex items-center gap-2 transition"
+            >
+              <Users className="w-4 h-4" /> 2P Booth Duel
+            </button>
+          </div>
+
+          {/* Minimal Floating Top-3 Leaderboard Strip at Bottom */}
+          <div className="fixed bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-6 px-5 py-2 rounded-full bg-black/65 backdrop-blur-md border border-white/10 font-mono text-[11px] text-white/60">
+            <span className="text-[#B9FF2C] font-bold flex items-center gap-1.5">
+              <Trophy className="w-3.5 h-3.5" /> BOOTH TOP 3
+            </span>
+            {leaderboard.slice(0, 3).map((r, i) => (
+              <span key={r.id}>
+                0{i + 1} <strong className="text-white">{r.tag}</strong>{" "}
+                <span className="text-[#B9FF2C]">{r.score}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* MATCH OVER OVERLAY */}
+      {renderState.phase === "match_over" && (
+        <div className="fixed inset-0 z-30 bg-[#050608]/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
+          <Award className="w-10 h-10 text-[#B9FF2C] mb-2" />
+          <div className="text-[11px] font-mono text-white/50 uppercase tracking-[0.25em] mb-1">MATCH COMPLETE</div>
+          <h2 className="font-display text-6xl font-black text-white uppercase mb-3">
+            {renderState.winnerId === 0 ? `${p0.name} WINS` : `${p1.name} WINS`}
+          </h2>
+          <div className="flex gap-6 font-mono text-xs text-white/65 mb-4">
+            <span>SCORE <strong className="text-[#B9FF2C]">{p0.score}</strong></span>
+            <span>WALLBANGS <strong className="text-white">{p0.wallbangs}</strong></span>
+            <span>BLIND <strong className="text-white">{p0.blindKills}</strong></span>
+            <span>BAITS <strong className="text-[#FACC15]">{p0.decoysBaited}</strong></span>
+          </div>
+          <div className="rounded-lg border border-white/10 bg-white/[0.04] px-6 py-3 mb-5 text-center">
+            <div className="text-[10px] font-mono text-[#B9FF2C] tracking-widest uppercase">PLAYSTYLE DNA ARCHETYPE</div>
+            <div className="font-display text-2xl font-black text-white uppercase">{computePlayerArchetype().title}</div>
+            <div className="text-xs text-white/60">{computePlayerArchetype().tagline}</div>
+          </div>
+
+          {!savedScore ? (
+            <div className="flex items-center gap-2 mb-5">
+              <input
+                value={playerTag}
+                onChange={(e) => setPlayerTag(e.target.value.toUpperCase().slice(0, 3))}
+                className="w-20 text-center bg-black border border-white/25 rounded-full py-1.5 text-sm font-mono font-black text-[#B9FF2C] uppercase"
+              />
+              <button
+                onClick={handleSaveScore}
+                className="px-5 py-2 rounded-full bg-[#B9FF2C] text-[#050608] font-mono font-bold text-xs"
+              >
+                POST TO LEADERBOARD
+              </button>
+            </div>
+          ) : (
+            <div className="text-xs font-mono text-[#B9FF2C] mb-5">SYNCED TO CROWD LEADERBOARD</div>
+          )}
+
+          <div className="flex gap-3">
+            <button
+              onClick={() => startMatch(matchMode, arenaId)}
+              className="px-5 py-2.5 rounded-full bg-white text-[#050608] font-mono font-bold text-xs inline-flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> REMATCH
+            </button>
+            <button
+              onClick={handleDownloadScoutCard}
+              className="px-5 py-2.5 rounded-full bg-white/10 border border-[#B9FF2C]/70 text-[#B9FF2C] font-mono font-bold text-xs inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" /> SCOUT CARD (.PNG)
+            </button>
+            <button
+              onClick={resetToAttract}
+              className="px-5 py-2.5 rounded-full bg-white/5 border border-white/15 text-white/75 font-mono font-bold text-xs"
+            >
+              NEXT FAN
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
