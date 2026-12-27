@@ -39,6 +39,7 @@ import {
   type MatchState,
 } from "./engine/simulation";
 import { ArenaCanvas } from "./components/ArenaCanvas";
+import type { AcousticPrism } from "./engine/waveGrid";
 import {
   addLeaderboardEntry,
   broadcastBoothMessage,
@@ -75,6 +76,7 @@ export default function App() {
   const [championGhost, setChampionGhost] = useState<ChampionGhostDNA>(() => loadChampionGhost());
   const [micEnabled, setMicEnabled] = useState<boolean>(false);
   const [blackoutMode, setBlackoutMode] = useState<boolean>(false);
+  const [prisms, setPrisms] = useState<AcousticPrism[]>([]);
   const [micLevel, setMicLevel] = useState<number>(0);
   const voiceCooldownRef = useRef<number>(0);
 
@@ -104,6 +106,7 @@ export default function App() {
     setMatchMode(mode);
     setArenaId(nextArenaId);
     setSavedScore(false);
+    setPrisms([]);
     const fresh = createMatchState(
       nextArenaId,
       mode,
@@ -156,6 +159,26 @@ export default function App() {
             isShot: true,
           });
           soundEngine.play({ kind: "decoy" });
+        }
+      } else if (code === "KeyQ") {
+        // Deploy TDOA Acoustic Prism (max 2 active) to triangulate hidden enemy PDE waves around corners!
+        const st = stateRef.current;
+        if (st.phase === "playing" && st.operators[0].alive) {
+          setPrisms((prev) => [
+            ...prev.slice(-1),
+            {
+              id: Date.now(),
+              owner: 0,
+              x: st.operators[0].x,
+              y: st.operators[0].y,
+              age: 0,
+              maxAge: 14,
+              triggeredEnergy: 0,
+              gradX: 0,
+              gradY: 0,
+            },
+          ]);
+          soundEngine.play({ kind: "countdown" });
         }
       } else if (code === "KeyB") {
         setBlackoutMode((v) => !v);
@@ -678,6 +701,7 @@ export default function App() {
             state={renderState}
             viewMode="player"
             blackout={blackoutMode}
+            prisms={prisms}
             onMouseAim={(x, y) => {
               mouseArenaRef.current = { x, y };
             }}
@@ -826,7 +850,7 @@ export default function App() {
             </span>
           </div>
           <div className="hidden md:flex px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/10 items-center gap-2 text-white/50">
-            <span>[F] PDE Sonar Ping | [B] Blackout | SHIFT Silent</span>
+            <span>[Q] TDOA Prism | [F] PDE Sonar | [B] Blackout | SHIFT Silent</span>
           </div>
         </div>
       )}
@@ -840,7 +864,7 @@ export default function App() {
             </span>
             <span className="text-[#FF2A5F] font-bold">TENSION {renderState.tensionScore}%</span>
           </div>
-          <ArenaCanvas state={renderState} viewMode="xray" compact />
+          <ArenaCanvas state={renderState} viewMode="xray" prisms={prisms} compact />
         </div>
       )}
 

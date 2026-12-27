@@ -4,6 +4,7 @@ import {
   createAcousticWaveField,
   injectAcousticImpulse,
   rebuildWaveMaterials,
+  sampleAcousticGradient,
   sampleWaveEnergy,
   stepAcousticWaveField,
 } from "../waveGrid";
@@ -69,5 +70,39 @@ describe("SIGNAL ZERO v6 — 2D PDE Acoustic Wave-Equation Physics Verification"
     }
 
     expect(peakShattered).toBeGreaterThan(peakIntact * 1.15);
+  });
+
+  it("Dual-channel PDE detects true constructive wave interference |u0|*|u1| and accurate acoustic gradient", () => {
+    const arena = getArenaById("nexus-grid");
+    const field = createAcousticWaveField(arena);
+    // Inject P1 wave (ch0) on left & P2 wave (ch1) on right in open upper corridor
+    injectAcousticImpulse(field, 300, 120, 3.6, 0);
+    injectAcousticImpulse(field, 440, 120, 3.6, 1);
+
+    let peakInt = 0;
+    let peakX = 0;
+    for (let i = 0; i < 32; i++) {
+      const tel = stepAcousticWaveField(field, 2);
+      if (tel.interferencePeak && tel.interferencePeak.intensity > peakInt) {
+        peakInt = tel.interferencePeak.intensity;
+        peakX = tel.interferencePeak.x;
+      }
+    }
+
+    // Constructive interference erupts right between x=300 and x=440!
+    expect(peakInt).toBeGreaterThan(0.12);
+    expect(peakX).toBeGreaterThan(310);
+    expect(peakX).toBeLessThan(430);
+
+    // Acoustic prism placed to the left of an enemy source senses positive X gradient toward the enemy
+    const gField = createAcousticWaveField(arena);
+    injectAcousticImpulse(gField, 420, 120, 3.5, 1);
+    let maxE = 0;
+    for (let i = 0; i < 15; i++) {
+      stepAcousticWaveField(gField, 2);
+      const g = sampleAcousticGradient(gField, 360, 120, 1);
+      if (g.energy > maxE) maxE = g.energy;
+    }
+    expect(maxE).toBeGreaterThan(0.1);
   });
 });

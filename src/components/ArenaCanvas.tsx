@@ -6,9 +6,11 @@ import {
   createAcousticWaveField,
   injectAcousticImpulse,
   rebuildWaveMaterials,
+  sampleAcousticGradient,
   stepAcousticWaveField,
   WAVE_H,
   WAVE_W,
+  type AcousticPrism,
   type AcousticWaveField,
 } from "../engine/waveGrid";
 
@@ -16,6 +18,7 @@ interface Props {
   state: MatchState;
   viewMode: "player" | "xray";
   blackout?: boolean;
+  prisms?: AcousticPrism[];
   onMouseAim?: (arenaX: number, arenaY: number) => void;
   onMouseFire?: () => void;
   onMouseDecoy?: () => void;
@@ -26,6 +29,7 @@ export const ArenaCanvas: React.FC<Props> = ({
   state,
   viewMode,
   blackout = false,
+  prisms = [],
   onMouseAim,
   onMouseFire,
   onMouseDecoy,
@@ -39,6 +43,10 @@ export const ArenaCanvas: React.FC<Props> = ({
     field: AcousticWaveField;
     offscreen: HTMLCanvasElement | null;
     imgData: ImageData | null;
+    scopeP1: number[];
+    scopeP2: number[];
+    scopeInt: number[];
+    resonanceFlash: { x: number; y: number; ttl: number } | null;
   } | null>(null);
 
   useEffect(() => {
@@ -297,6 +305,10 @@ export const ArenaCanvas: React.FC<Props> = ({
         field: createAcousticWaveField(baseArena, state.shatteredWallIndices || []),
         offscreen: off,
         imgData: octx ? octx.createImageData(WAVE_W, WAVE_H) : null,
+        scopeP1: new Array(48).fill(0),
+        scopeP2: new Array(48).fill(0),
+        scopeInt: new Array(48).fill(0),
+        resonanceFlash: null,
       };
     }
     const wState = waveRef.current;
@@ -304,7 +316,7 @@ export const ArenaCanvas: React.FC<Props> = ({
       wState.shatteredKey = shKey;
       rebuildWaveMaterials(wState.field, baseArena, state.shatteredWallIndices || []);
     }
-    // Inject newly spawned ripples into the 2D PDE grid
+    // Inject newly spawned ripples into the owner's independent 2D PDE channel
     for (const rp of state.ripples) {
       if (!rp.isEcho && !wState.seenRippleIds.has(rp.id)) {
         wState.seenRippleIds.add(rp.id);
@@ -313,7 +325,23 @@ export const ArenaCanvas: React.FC<Props> = ({
         injectAcousticImpulse(wState.field, rp.x, rp.y, amp, rp.owner, rp.isShot ? 3.1 : 2.3);
       }
     }
-    stepAcousticWaveField(wState.field, 2);
+    const waveTel = stepAcousticWaveField(wState.field, 2);
+    wState.scopeP1.push(waveTel.p1Energy);
+    wState.scopeP1.shift();
+    wState.scopeP2.push(waveTel.p2Energy);
+    wState.scopeP2.shift();
+    wState.scopeInt.push(waveTel.interferenceEnergy);
+    wState.scopeInt.shift();
+    if (waveTel.interferencePeak && waveTel.interferencePeak.intensity > 0.14) {
+      wState.resonanceFlash = {
+        x: waveTel.interferencePeak.x,
+        y: waveTel.interferencePeak.y,
+        ttl: 28,
+      };
+    } else if (wState.resonanceFlash) {
+      wState.resonanceFlash.ttl -= 1;
+      if (wState.resonanceFlash.ttl <= 0) wState.resonanceFlash = null;
+    }
 
     if (wState.offscreen && wState.imgData) {
       const octx = wState.offscreen.getContext("2d");
@@ -321,6 +349,7 @@ export const ArenaCanvas: React.FC<Props> = ({
         const px = wState.imgData.data;
         const curr = wState.field.curr;
         const own = wState.field.ownerField;
+        const interf = wState.field.interference;
         for (let i = 0; i < curr.length; i++) {
           const e = Math.abs(curr[i]);
           const o = i * 4;
@@ -330,20 +359,18 @@ export const ArenaCanvas: React.FC<Props> = ({
             px[o + 2] = 0;
             px[o + 3] = 0;
           } else {
-            // Crisp wave-crest contrast curve: preserves razor-sharp diffraction rings & concrete geometry!
+            const inter = Math.min(1, Math.pow(interf[i] * 3.8, 1.25));
             const raw = Math.min(1, e * 1.15);
             const crest = Math.pow(raw, 1.35);
             const t = own[i]; // +1 = Acid-Lime P1, -1 = Thermal-Crimson P2
-            if (t >= 0) {
-              px[o] = Math.round(130 + 65 * crest);
-              px[o + 1] = Math.round(220 + 35 * crest);
-              px[o + 2] = Math.round(32 + 55 * crest * crest);
-            } else {
-              px[o] = 245;
-              px[o + 1] = Math.round(35 + 65 * crest * crest);
-              px[o + 2] = Math.round(85 + 50 * crest * crest);
-            }
-            px[o + 3] = Math.min(155, Math.round(crest * (blackout ? 165 : 125)));
+            const baseR = t >= 0 ? 130 + 65 * crest : 245;
+            const baseG = t >= 0 ? 220 + 35 * crest : 35 + 65 * crest * crest;
+            const baseB = t >= 0 ? 32 + 55 * crest * crest : 85 + 50 * crest * crest;
+            // Smoothly blend blazing Gold (#FACC15) wherever P1 & P2 waves interfere constructively!
+            px[o] = Math.round(baseR * (1 - inter) + 255 * inter);
+            px[o + 1] = Math.round(baseG * (1 - inter) + 224 * inter);
+            px[o + 2] = Math.round(baseB * (1 - inter) + 75 * inter);
+            px[o + 3] = Math.min(195, Math.round(crest * (blackout ? 165 : 125) + inter * 90));
           }
         }
         octx.putImageData(wState.imgData, 0, 0);
@@ -353,6 +380,64 @@ export const ArenaCanvas: React.FC<Props> = ({
         ctx.drawImage(wState.offscreen, 0, 0, ARENA_WIDTH, ARENA_HEIGHT);
         ctx.restore();
       }
+    }
+
+    // 4b-PRISM. Deployable [Q] TDOA Acoustic Prisms — sample enemy PDE channel gradient around blind corners!
+    for (const pr of prisms) {
+      const grad = sampleAcousticGradient(wState.field, pr.x, pr.y, pr.owner === 0 ? 1 : 0);
+      const hot = grad.energy > 0.06;
+      ctx.save();
+      ctx.translate(pr.x, pr.y);
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (Math.PI / 3) * k - Math.PI / 6;
+        const r = hot ? 10.5 : 8.5;
+        if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fillStyle = hot ? "rgba(250, 204, 21, 0.32)" : "rgba(185, 255, 44, 0.14)";
+      ctx.fill();
+      ctx.strokeStyle = hot ? "#FACC15" : "#B9FF2C";
+      ctx.lineWidth = hot ? 2 : 1.4;
+      ctx.stroke();
+
+      if (hot && (Math.abs(grad.gradX) > 0.05 || Math.abs(grad.gradY) > 0.05)) {
+        // Directional TDOA Acoustic Bearing Arrow pointing toward hidden enemy wave source!
+        const len = Math.min(68, 28 + grad.energy * 95);
+        ctx.strokeStyle = "#FACC15";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(grad.gradX * len, grad.gradY * len);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(grad.gradX * len, grad.gradY * len, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = "#FACC15";
+        ctx.fill();
+      }
+      ctx.font = "800 8px 'JetBrains Mono', monospace";
+      ctx.fillStyle = hot ? "#FACC15" : "rgba(185, 255, 44, 0.8)";
+      ctx.textAlign = "center";
+      ctx.fillText(hot ? "TDOA LOCK" : "PRISM", 0, -14);
+      ctx.restore();
+    }
+
+    // 4b-RESONANCE. Constructive Wave Interference Reticle ("PHASE RESONANCE!")
+    if (wState.resonanceFlash) {
+      const rf = wState.resonanceFlash;
+      const a = Math.min(1, rf.ttl / 18);
+      ctx.save();
+      ctx.strokeStyle = `rgba(250, 204, 21, ${a})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(rf.x, rf.y, 16 + (28 - rf.ttl) * 0.7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = "800 9px 'JetBrains Mono', monospace";
+      ctx.fillStyle = `rgba(254, 240, 138, ${a})`;
+      ctx.textAlign = "center";
+      ctx.fillText("⚡ PHASE INTERFERENCE", rf.x, rf.y - 20);
+      ctx.restore();
     }
 
     // 4c. Mid-Round OVERDRIVE EMP CORE
@@ -632,6 +717,42 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.restore();
     }
 
+    // 9b. Live Dual-Channel PDE Acoustic Oscilloscope (Main Canvas Only, Non-Attract)
+    if (!compact && state.phase === "playing" && waveRef.current) {
+      const ox = 16;
+      const oy = 38;
+      const ow = 168;
+      const oh = 46;
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 7, 10, 0.72)";
+      ctx.fillRect(ox, oy, ow, oh);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ox, oy, ow, oh);
+
+      const drawTrace = (arr: number[], color: string) => {
+        ctx.beginPath();
+        arr.forEach((v, idx) => {
+          const tx = ox + 4 + (idx / (arr.length - 1)) * (ow - 8);
+          const ty = oy + oh - 5 - Math.min(1, v * 1.4) * (oh - 16);
+          if (idx === 0) ctx.moveTo(tx, ty);
+          else ctx.lineTo(tx, ty);
+        });
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      };
+      drawTrace(waveRef.current.scopeP1, "#B9FF2C");
+      drawTrace(waveRef.current.scopeP2, "#FF2A5F");
+      drawTrace(waveRef.current.scopeInt, "#FACC15");
+
+      ctx.font = "700 8px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "rgba(244, 244, 245, 0.65)";
+      ctx.textAlign = "left";
+      ctx.fillText("PDE SCOPE · LIME/RED/GOLD", ox + 6, oy + 10);
+      ctx.restore();
+    }
+
     // 10. Countdown Overlay
     if (state.phase === "countdown") {
       ctx.save();
@@ -647,7 +768,7 @@ export const ArenaCanvas: React.FC<Props> = ({
     }
 
     ctx.restore();
-  }, [state, viewMode, blackout]);
+  }, [state, viewMode, blackout, prisms, compact]);
 
   const toArenaCoords = (e: React.MouseEvent<HTMLCanvasElement>): [number, number] => {
     const rect = e.currentTarget.getBoundingClientRect();
