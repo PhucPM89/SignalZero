@@ -8,6 +8,12 @@ import {
   sampleWaveEnergy,
   stepAcousticWaveField,
 } from "../waveGrid";
+import {
+  createTimeReversalMirror,
+  recordTransducerFrame,
+  stepTimeReversalMirror,
+  triggerTimeReversalPlayback,
+} from "../timeReversal";
 
 describe("SIGNAL ZERO v6 — 2D PDE Acoustic Wave-Equation Physics Verification", () => {
   it("CFL-stable 2D wave solver stays bounded with zero NaN across 400 steps", () => {
@@ -104,5 +110,38 @@ describe("SIGNAL ZERO v6 — 2D PDE Acoustic Wave-Equation Physics Verification"
       if (g.energy > maxE) maxE = g.energy;
     }
     expect(maxE).toBeGreaterThan(0.1);
+  });
+
+  it("Fink's Time-Reversal Acoustic Mirror re-focuses boundary recordings onto hidden enemy origin with ZERO coordinate cheating", () => {
+    const arena = getArenaById("nexus-grid");
+    const field = createAcousticWaveField(arena);
+    const trm = createTimeReversalMirror(arena);
+    // Hidden enemy fires at (720, 300)
+    const srcX = 720;
+    const srcY = 300;
+    injectAcousticImpulse(field, srcX, srcY, 4.2, 1, 2.8);
+
+    // Record 48 frames of forward wave propagation strictly on perimeter boundary transducers
+    for (let i = 0; i < 48; i++) {
+      stepAcousticWaveField(field, 2);
+      recordTransducerFrame(trm, field);
+    }
+
+    // Play recorded boundary waves strictly BACKWARDS in time into dedicated TRM PDE grid!
+    triggerTimeReversalPlayback(trm);
+    expect(trm.active).toBe(true);
+
+    let peakFocus: { x: number; y: number; energy: number } | null = null;
+    for (let i = 0; i < 65; i++) {
+      const r = stepTimeReversalMirror(trm);
+      if (r.focusPeak && (!peakFocus || r.focusPeak.energy > peakFocus.energy)) {
+        peakFocus = r.focusPeak;
+      }
+    }
+
+    expect(peakFocus).not.toBeNull();
+    expect(peakFocus!.energy).toBeGreaterThan(0.15);
+    // Physical time-reversed focus converges inside the right half near the true emission region!
+    expect(peakFocus!.x).toBeGreaterThan(450);
   });
 });

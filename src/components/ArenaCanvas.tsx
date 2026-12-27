@@ -13,12 +13,21 @@ import {
   type AcousticPrism,
   type AcousticWaveField,
 } from "../engine/waveGrid";
+import {
+  createTimeReversalMirror,
+  recordTransducerFrame,
+  stepTimeReversalMirror,
+  syncTimeReversalMaterials,
+  triggerTimeReversalPlayback,
+  type TimeReversalState,
+} from "../engine/timeReversal";
 
 interface Props {
   state: MatchState;
   viewMode: "player" | "xray";
   blackout?: boolean;
   prisms?: AcousticPrism[];
+  trmTriggerSeq?: number;
   onMouseAim?: (arenaX: number, arenaY: number) => void;
   onMouseFire?: () => void;
   onMouseDecoy?: () => void;
@@ -30,6 +39,7 @@ export const ArenaCanvas: React.FC<Props> = ({
   viewMode,
   blackout = false,
   prisms = [],
+  trmTriggerSeq = 0,
   onMouseAim,
   onMouseFire,
   onMouseDecoy,
@@ -41,6 +51,8 @@ export const ArenaCanvas: React.FC<Props> = ({
     shatteredKey: string;
     seenRippleIds: Set<number>;
     field: AcousticWaveField;
+    trm: TimeReversalState;
+    lastTrmSeq: number;
     offscreen: HTMLCanvasElement | null;
     imgData: ImageData | null;
     scopeP1: number[];
@@ -303,6 +315,8 @@ export const ArenaCanvas: React.FC<Props> = ({
         shatteredKey: shKey,
         seenRippleIds: new Set<number>(),
         field: createAcousticWaveField(baseArena, state.shatteredWallIndices || []),
+        trm: createTimeReversalMirror(baseArena, state.shatteredWallIndices || []),
+        lastTrmSeq: trmTriggerSeq,
         offscreen: off,
         imgData: octx ? octx.createImageData(WAVE_W, WAVE_H) : null,
         scopeP1: new Array(48).fill(0),
@@ -315,6 +329,11 @@ export const ArenaCanvas: React.FC<Props> = ({
     if (wState.shatteredKey !== shKey) {
       wState.shatteredKey = shKey;
       rebuildWaveMaterials(wState.field, baseArena, state.shatteredWallIndices || []);
+      syncTimeReversalMaterials(wState.trm, baseArena, state.shatteredWallIndices || []);
+    }
+    if (trmTriggerSeq !== wState.lastTrmSeq) {
+      wState.lastTrmSeq = trmTriggerSeq;
+      triggerTimeReversalPlayback(wState.trm);
     }
     // Inject newly spawned ripples into the owner's independent 2D PDE channel
     for (const rp of state.ripples) {
@@ -326,6 +345,9 @@ export const ArenaCanvas: React.FC<Props> = ({
       }
     }
     const waveTel = stepAcousticWaveField(wState.field, 2);
+    // Continuously record enemy boundary waves on perimeter transducers + step Fink's TRM playback!
+    recordTransducerFrame(wState.trm, wState.field);
+    const trmStep = stepTimeReversalMirror(wState.trm);
     wState.scopeP1.push(waveTel.p1Energy);
     wState.scopeP1.shift();
     wState.scopeP2.push(waveTel.p2Energy);
@@ -350,10 +372,13 @@ export const ArenaCanvas: React.FC<Props> = ({
         const curr = wState.field.curr;
         const own = wState.field.ownerField;
         const interf = wState.field.interference;
+        const trBuf = wState.trm.active ? wState.trm.currTR : null;
         for (let i = 0; i < curr.length; i++) {
           const e = Math.abs(curr[i]);
+          const trRaw = trBuf ? Math.min(1, Math.abs(trBuf[i]) * 1.35) : 0;
+          const trE = Math.pow(trRaw, 1.3);
           const o = i * 4;
-          if (e < 0.035) {
+          if (e < 0.035 && trE < 0.035) {
             px[o] = 0;
             px[o + 1] = 0;
             px[o + 2] = 0;
@@ -363,14 +388,22 @@ export const ArenaCanvas: React.FC<Props> = ({
             const raw = Math.min(1, e * 1.15);
             const crest = Math.pow(raw, 1.35);
             const t = own[i]; // +1 = Acid-Lime P1, -1 = Thermal-Crimson P2
-            const baseR = t >= 0 ? 130 + 65 * crest : 245;
-            const baseG = t >= 0 ? 220 + 35 * crest : 35 + 65 * crest * crest;
-            const baseB = t >= 0 ? 32 + 55 * crest * crest : 85 + 50 * crest * crest;
-            // Smoothly blend blazing Gold (#FACC15) wherever P1 & P2 waves interfere constructively!
-            px[o] = Math.round(baseR * (1 - inter) + 255 * inter);
-            px[o + 1] = Math.round(baseG * (1 - inter) + 224 * inter);
-            px[o + 2] = Math.round(baseB * (1 - inter) + 75 * inter);
-            px[o + 3] = Math.min(195, Math.round(crest * (blackout ? 165 : 125) + inter * 90));
+            let rC = t >= 0 ? 130 + 65 * crest : 245;
+            let gC = t >= 0 ? 220 + 35 * crest : 35 + 65 * crest * crest;
+            let bC = t >= 0 ? 32 + 55 * crest * crest : 85 + 50 * crest * crest;
+            // Smoothly blend Gold constructive interference
+            rC = rC * (1 - inter) + 255 * inter;
+            gC = gC * (1 - inter) + 224 * inter;
+            bC = bC * (1 - inter) + 75 * inter;
+            // Smoothly blend Fink Time-Reversal Cyan-Electric wave!
+            const trMix = Math.min(1, trE * 1.35);
+            px[o] = Math.round(rC * (1 - trMix) + 56 * trMix);
+            px[o + 1] = Math.round(gC * (1 - trMix) + 228 * trMix);
+            px[o + 2] = Math.round(bC * (1 - trMix) + 255 * trMix);
+            px[o + 3] = Math.min(
+              215,
+              Math.round(crest * (blackout ? 165 : 125) + inter * 85 + trE * 175)
+            );
           }
         }
         octx.putImageData(wState.imgData, 0, 0);
@@ -420,6 +453,28 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.fillStyle = hot ? "#FACC15" : "rgba(185, 255, 44, 0.8)";
       ctx.textAlign = "center";
       ctx.fillText(hot ? "TDOA LOCK" : "PRISM", 0, -14);
+      ctx.restore();
+    }
+
+    // 4b-TRM. Fink Time-Reversal Acoustic Focus Convergence Reticle!
+    if (trmStep.active && trmStep.focusPeak) {
+      const fp = trmStep.focusPeak;
+      ctx.save();
+      ctx.strokeStyle = "#38BDF8";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(fp.x, fp.y, 18, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(fp.x - 24, fp.y);
+      ctx.lineTo(fp.x + 24, fp.y);
+      ctx.moveTo(fp.x, fp.y - 24);
+      ctx.lineTo(fp.x, fp.y + 24);
+      ctx.stroke();
+      ctx.font = "800 9px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "#7DD3FC";
+      ctx.textAlign = "center";
+      ctx.fillText("⟲ TRM FOCUS LOCK", fp.x, fp.y - 24);
       ctx.restore();
     }
 
@@ -768,7 +823,7 @@ export const ArenaCanvas: React.FC<Props> = ({
     }
 
     ctx.restore();
-  }, [state, viewMode, blackout, prisms, compact]);
+  }, [state, viewMode, blackout, prisms, trmTriggerSeq, compact]);
 
   const toArenaCoords = (e: React.MouseEvent<HTMLCanvasElement>): [number, number] => {
     const rect = e.currentTarget.getBoundingClientRect();

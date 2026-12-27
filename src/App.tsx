@@ -77,6 +77,7 @@ export default function App() {
   const [micEnabled, setMicEnabled] = useState<boolean>(false);
   const [blackoutMode, setBlackoutMode] = useState<boolean>(false);
   const [prisms, setPrisms] = useState<AcousticPrism[]>([]);
+  const [trmTriggerSeq, setTrmTriggerSeq] = useState<number>(0);
   const [micLevel, setMicLevel] = useState<number>(0);
   const voiceCooldownRef = useRef<number>(0);
 
@@ -179,6 +180,13 @@ export default function App() {
             },
           ]);
           soundEngine.play({ kind: "countdown" });
+        }
+      } else if (code === "KeyR") {
+        // Trigger Fink's Time-Reversal Acoustic Mirror (back-propagates boundary pressure to focus onto hidden enemy!)
+        const st = stateRef.current;
+        if (st.phase === "playing") {
+          setTrmTriggerSeq((n) => n + 1);
+          soundEngine.play({ kind: "win" });
         }
       } else if (code === "KeyB") {
         setBlackoutMode((v) => !v);
@@ -702,6 +710,7 @@ export default function App() {
             viewMode="player"
             blackout={blackoutMode}
             prisms={prisms}
+            trmTriggerSeq={trmTriggerSeq}
             onMouseAim={(x, y) => {
               mouseArenaRef.current = { x, y };
             }}
@@ -850,7 +859,7 @@ export default function App() {
             </span>
           </div>
           <div className="hidden md:flex px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/10 items-center gap-2 text-white/50">
-            <span>[Q] TDOA Prism | [F] PDE Sonar | [B] Blackout | SHIFT Silent</span>
+            <span>[R] Time-Reversal Mirror | [Q] TDOA Prism | [F] PDE Sonar | [B] Blackout</span>
           </div>
         </div>
       )}
@@ -864,7 +873,7 @@ export default function App() {
             </span>
             <span className="text-[#FF2A5F] font-bold">TENSION {renderState.tensionScore}%</span>
           </div>
-          <ArenaCanvas state={renderState} viewMode="xray" prisms={prisms} compact />
+          <ArenaCanvas state={renderState} viewMode="xray" prisms={prisms} trmTriggerSeq={trmTriggerSeq} compact />
         </div>
       )}
 
