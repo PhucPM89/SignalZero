@@ -126,6 +126,8 @@ export interface MatchState {
   shakePower: number;
   recordedSamples: GhostSample[];
   p0Stats: { silentTicks: number; totalTicks: number; decoysUsed: number; shotsFired: number };
+  // v3 Mid-Round Center OVERDRIVE EMP CORE (spawns at t=10s to force high-stakes center fights!)
+  empCore: { active: boolean; x: number; y: number; capturedBy: 0 | 1 | null; revealTimerSec: number };
 }
 
 export const PLAYER_RADIUS = 15;
@@ -211,6 +213,7 @@ export function createMatchState(
     shakePower: 0,
     recordedSamples: [],
     p0Stats: { silentTicks: 0, totalTicks: 0, decoysUsed: 0, shotsFired: 0 },
+    empCore: { active: false, x: arena.width / 2, y: arena.height * 0.28, capturedBy: null, revealTimerSec: 0 },
   };
 }
 
@@ -265,6 +268,7 @@ function resetRoundInPlace(state: MatchState, arena: ArenaDef): void {
   state.shatteredWallIndices = [];
   state.shards = [];
   state.shakePower = 0;
+  state.empCore = { active: false, x: arena.width / 2, y: arena.height * 0.28, capturedBy: null, revealTimerSec: 0 };
 }
 
 function pushCallout(
@@ -425,6 +429,42 @@ export function stepMatch(
 
   // Phase 3: Active Round Simulation
   state.roundClockSec = Math.max(0, state.roundClockSec - dt);
+
+  // v3 OVERDRIVE EMP CORE spawns at 10.0s remaining in center corridor!
+  if (state.empCore.revealTimerSec > 0) {
+    state.empCore.revealTimerSec = Math.max(0, state.empCore.revealTimerSec - dt);
+  }
+  if (!state.empCore.active && state.empCore.capturedBy === null && state.roundClockSec <= 12.0) {
+    state.empCore.active = true;
+    pushCallout(state, "⚡ OVERDRIVE EMP CORE ONLINE!", "Capture top-mid core for 2.2s X-Ray Radar Sweep (+250)!", "emerald", 2.2);
+    state.ripples.push({
+      id: state.nextEntityId++,
+      owner: 0,
+      x: state.empCore.x,
+      y: state.empCore.y,
+      age: 0,
+      maxAge: 1.5,
+      maxRadius: 260,
+      isDecoy: false,
+      isShot: false,
+      isVoice: true,
+    });
+  }
+  if (state.empCore.active) {
+    for (let i = 0; i < 2; i++) {
+      const op = state.operators[i];
+      if (op.alive && Math.hypot(op.x - state.empCore.x, op.y - state.empCore.y) <= PLAYER_RADIUS + 18) {
+        state.empCore.active = false;
+        state.empCore.capturedBy = op.id;
+        state.empCore.revealTimerSec = 2.4;
+        op.score += 250;
+        state.shakePower = Math.max(state.shakePower, 7);
+        state.pendingAudio.push({ kind: "win" });
+        pushCallout(state, `⚡ ${op.name} CAPTURED EMP CORE!`, "2.4s FULL X-RAY RADAR SWEEP ACTIVE (+250)", op.id === 0 ? "cyan" : "rose", 2.4);
+        break;
+      }
+    }
+  }
 
   let input1: PlayerInput;
   if ((state.mode === "1p-ai" || state.mode === "ghost-boss") && !input1Override) {

@@ -192,4 +192,20 @@ describe("SIGNAL ZERO — 60Hz Deterministic Acoustic & Raycast Physics Suite", 
       }).title
     ).toBe("SILENT ASSASSIN");
   });
+
+  it("OVERDRIVE EMP CORE spawns at 12s remaining and grants +250 & X-Ray sweep on capture", () => {
+    const st = createMatchState("nexus-grid", "1p-ai", "ACE", "GHOST", "playing");
+    st.roundClockSec = 12.01;
+    stepMatch(st, IDLE, IDLE, 1 / 60);
+    expect(st.empCore.active).toBe(true);
+
+    // Move ACE onto EMP Core
+    st.operators[0].x = st.empCore.x;
+    st.operators[0].y = st.empCore.y;
+    stepMatch(st, IDLE, IDLE, 1 / 60);
+    expect(st.empCore.active).toBe(false);
+    expect(st.empCore.capturedBy).toBe(0);
+    expect(st.empCore.revealTimerSec).toBeGreaterThan(2.0);
+    expect(st.operators[0].score).toBe(250);
+  });
 });

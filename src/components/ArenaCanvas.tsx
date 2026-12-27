@@ -150,7 +150,61 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.restore();
     });
 
-    // 4b. Flying Shattered Neon Glass Shards
+    // 4b. True Pitch-Black Fog-of-War Shadow Mask (Player View ONLY — carves exact 2D Raycast Vision Cone!)
+    // Everything outside the vision cone drops into deep darkness; ONLY Sonar Ripples, Beams & EMP Core shine through!
+    if (!xray) {
+      const cone0 = p0.alive ? computeVisionConePolygon(arena, p0.x, p0.y, p0.angle, 1.28, 360, 64) : [];
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+      if (cone0.length > 2) {
+        cone0.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+        ctx.closePath();
+      }
+      if (p0.alive) {
+        ctx.moveTo(p0.x + 62, p0.y);
+        ctx.arc(p0.x, p0.y, 62, 0, Math.PI * 2);
+      }
+      if (state.mode === "2p-duel" && p1.alive) {
+        const cone1 = computeVisionConePolygon(arena, p1.x, p1.y, p1.angle, 1.28, 360, 56);
+        if (cone1.length > 2) {
+          cone1.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+          ctx.closePath();
+        }
+        ctx.moveTo(p1.x + 62, p1.y);
+        ctx.arc(p1.x, p1.y, 62, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = "rgba(2, 4, 10, 0.90)";
+      ctx.fill("evenodd");
+      ctx.restore();
+    }
+
+    // 4c. Mid-Round OVERDRIVE EMP CORE Objective
+    if (state.empCore?.active) {
+      const ex = state.empCore.x;
+      const ey = state.empCore.y;
+      const pulse = 14 + Math.sin(state.tick * 0.16) * 4;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(ex, ey, pulse + 8, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.5)";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(ex, ey, 11, 0, Math.PI * 2);
+      ctx.fillStyle = "#10b981";
+      ctx.shadowBlur = 16;
+      ctx.shadowColor = "#10b981";
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.font = "800 9px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "#a7f3d0";
+      ctx.textAlign = "center";
+      ctx.fillText("⚡ EMP CORE", ex, ey - 18);
+      ctx.restore();
+    }
+
+    // 4d. Flying Shattered Neon Glass Shards
     for (const sh of state.shards || []) {
       const a = Math.max(0, 1 - sh.age / sh.maxAge);
       ctx.save();
@@ -311,8 +365,10 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.restore();
     };
 
+    const empRevealed = state.empCore?.revealTimerSec > 0 && state.empCore?.capturedBy === 0;
     const p1VisibleToP0 =
       xray ||
+      empRevealed ||
       !p1.alive ||
       isTargetVisibleInCone(arena, p0.x, p0.y, p0.angle, p1.x, p1.y, 1.28, 360, 58);
 
