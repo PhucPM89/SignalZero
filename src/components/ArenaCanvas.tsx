@@ -22,6 +22,7 @@ import {
   type TimeReversalState,
 } from "../engine/timeReversal";
 import { castAcoustic3DFrame } from "../engine/raycaster3d";
+import { WebGLAcoustic3DRenderer } from "../engine/webglAcoustic3d";
 
 interface Props {
   state: MatchState;
@@ -52,6 +53,7 @@ export const ArenaCanvas: React.FC<Props> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastClientXRef = useRef<number | null>(null);
+  const webgl3DRef = useRef<WebGLAcoustic3DRenderer | null>(null);
   const waveRef = useRef<{
     arenaId: string;
     shatteredKey: string;
@@ -421,176 +423,59 @@ export const ArenaCanvas: React.FC<Props> = ({
       }
     }
 
-    // 4b-3D. TRUE 60FPS FIRST-PERSON 3D DAREDEVIL ACOUSTIC-PDE ECHOLOCATION VIEW ([V])!
+    // 4b-3D. TRUE 60FPS GPU WEBGL2 GLSL 3D RAYTRACED ACOUSTIC-PDE ECHOLOCATION VIEW ([V])!
     if (view3D && !xray && state.phase === "playing" && p0.alive) {
-      const numCols = 200;
       const fov = 1.24;
-      const cols = castAcoustic3DFrame(arena, p0.x, p0.y, p0.angle, wState.field, wState.trm, numCols, fov);
-      const colW = ARENA_WIDTH / numCols;
       const horizonY = ARENA_HEIGHT * 0.5;
 
-      // Pitch-black ceiling & TRUE 3D PERSPECTIVE FLOOR-CASTING OF THE LIVE 2D PDE WAVE FIELD!
-      const ceilGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
-      ceilGrad.addColorStop(0, "#020305");
-      ceilGrad.addColorStop(1, "#07090E");
-      ctx.fillStyle = ceilGrad;
-      ctx.fillRect(0, 0, ARENA_WIDTH, horizonY);
-
-      const floorGrad = ctx.createLinearGradient(0, horizonY, 0, ARENA_HEIGHT);
-      floorGrad.addColorStop(0, "#06080D");
-      floorGrad.addColorStop(1, "#0E131B");
-      ctx.fillStyle = floorGrad;
-      ctx.fillRect(0, horizonY, ARENA_WIDTH, ARENA_HEIGHT - horizonY);
-
-      // Inverse-project live 2D PDE waves directly onto the 3D perspective floor plane!
-      const floorStepX = 12;
-      const floorStepY = 8;
-      const cosA = Math.cos(p0.angle);
-      const sinA = Math.sin(p0.angle);
-      const halfFov = fov * 0.5;
-      const planeScale = Math.tan(halfFov);
-      const p1Buf = wState.field.curr0;
-      const p2Buf = wState.field.curr1;
-      const intBuf = wState.field.interference;
-      const trmBuf = wState.trm.active ? wState.trm.currTR : null;
-
-      for (let sy = horizonY + 8; sy < ARENA_HEIGHT; sy += floorStepY) {
-        const rowDist = (ARENA_HEIGHT * 34) / Math.max(4, sy - horizonY);
-        if (rowDist > 760) continue;
-        const distFade = Math.max(0.08, 1 - rowDist / 760);
-        for (let sx = 0; sx < ARENA_WIDTH; sx += floorStepX) {
-          const camXNorm = ((sx + floorStepX * 0.5) / ARENA_WIDTH) * 2 - 1;
-          const wx = p0.x + (cosA - sinA * camXNorm * planeScale) * rowDist;
-          const wy = p0.y + (sinA + cosA * camXNorm * planeScale) * rowDist;
-          if (wx < 8 || wx >= ARENA_WIDTH - 8 || wy < 8 || wy >= ARENA_HEIGHT - 8) continue;
-          const gx = Math.floor((wx / ARENA_WIDTH) * WAVE_W);
-          const gy = Math.floor((wy / ARENA_HEIGHT) * WAVE_H);
-          const idx = gy * WAVE_W + gx;
-
-          const e1 = Math.abs(p1Buf[idx]);
-          const e2 = Math.abs(p2Buf[idx]);
-          const eI = intBuf[idx];
-          const eT = trmBuf ? Math.abs(trmBuf[idx]) : 0;
-          const tot = e1 + e2 + eT;
-          if (tot < 0.05) continue;
-
-          const a = Math.min(0.75, tot * 0.42 * distFade);
-          if (eT > 0.14) {
-            ctx.fillStyle = `rgba(56, 228, 255, ${a})`;
-          } else if (eI > 0.08) {
-            ctx.fillStyle = `rgba(250, 204, 21, ${Math.min(0.88, a * 1.4)})`;
-          } else if (e2 > e1) {
-            ctx.fillStyle = `rgba(255, 42, 95, ${a})`;
-          } else {
-            ctx.fillStyle = `rgba(185, 255, 44, ${a})`;
-          }
-          ctx.fillRect(sx, sy, floorStepX + 0.5, floorStepY + 0.5);
-        }
+      // Lazy-init GPU WebGL2 Shader Renderer (1000x600 native per-pixel raytracing + bilinear PDE texture!)
+      if (!webgl3DRef.current) {
+        webgl3DRef.current = new WebGLAcoustic3DRenderer(ARENA_WIDTH, ARENA_HEIGHT);
       }
+      const gpu = webgl3DRef.current;
+      const hasEchoGlow =
+        (trmStep.active && Boolean(trmStep.focusPeak)) ||
+        (state.echoPings || []).some((ep) => ep.revealedFor === 0)
+          ? 0.9
+          : Math.min(0.65, waveTel.p2Energy * 1.2);
+      const fireFlash = p0.fireCooldown > 0.54 ? (p0.fireCooldown - 0.54) * 5.0 : 0;
+      const goldCharge = wState.resonanceFlash ? 1.0 : 0.0;
 
-      // Perspective sonar floor scanlines
-      ctx.strokeStyle = "rgba(185, 255, 44, 0.07)";
-      ctx.lineWidth = 1;
-      for (let r = 1; r <= 7; r++) {
-        const fy = horizonY + Math.pow(r / 7, 1.8) * (ARENA_HEIGHT - horizonY);
-        ctx.beginPath();
-        ctx.moveTo(0, fy);
-        ctx.lineTo(ARENA_WIDTH, fy);
-        ctx.stroke();
-      }
+      const gpuRendered =
+        gpu.isReady() &&
+        gpu.render({
+          arena,
+          camX: p0.x,
+          camY: p0.y,
+          camAngle: p0.angle,
+          timeSec: state.tick / 60,
+          blackout,
+          field: wState.field,
+          trm: wState.trm,
+          enemyX: p1.x,
+          enemyY: p1.y,
+          enemyVisible: p1.alive,
+          enemyEchoGlow: p1.alive ? hasEchoGlow : 0,
+          prisms,
+          fireFlash,
+          goldCharge,
+        });
 
-      // Render 200 3D perspective wall columns LIT SOLELY BY LIVE 2D PDE ACOUSTIC WAVES!
-      for (let i = 0; i < numCols; i++) {
-        const c = cols[i];
-        const wallH = Math.min(ARENA_HEIGHT * 0.86, (ARENA_HEIGHT * 68) / Math.max(24, c.perpDist));
-        const top = horizonY - wallH * 0.5;
-        const x = i * colW;
-        const depthFade = Math.max(0.16, Math.min(1, 1 - c.perpDist / 960));
-        const sideShade = c.sideNormal === "y" ? 0.72 : 1.0;
-        // Architectural concrete rib seam texture along wall face (gives immediate 3D depth perception!)
-        const seam = Math.abs(((c.hitX + c.hitY) % 36) - 18) < 2.2 ? 0.45 : 1.0;
-
-        const amb = blackout ? 6 : Math.round(24 * depthFade * sideShade);
-        const p1Glow = Math.min(0.75, Math.pow(c.p1Wave * 0.75, 1.15)) * depthFade;
-        const p2Glow = Math.min(0.85, Math.pow(c.p2Wave * 0.85, 1.1)) * depthFade;
-        const goldGlow = Math.min(0.9, Math.pow(c.interWave * 3.0, 1.15)) * depthFade;
-        const trmGlow = Math.min(0.9, Math.pow(c.trmWave * 1.1, 1.05)) * depthFade;
-
-        let rr = amb + p1Glow * 125 + p2Glow * 230 + goldGlow * 245 + trmGlow * 45;
-        let gg = amb + p1Glow * 195 + p2Glow * 34 + goldGlow * 205 + trmGlow * 215;
-        let bb = amb + p1Glow * 38 + p2Glow * 88 + goldGlow * 45 + trmGlow * 245;
-
-        if (c.isGlass) {
-          // Frosted translucent acoustic glass panel with diagonal specular feel
-          ctx.fillStyle = `rgba(${Math.min(220, Math.round(rr + 28))},${Math.min(240, Math.round(gg + 88))},${Math.min(255, Math.round(bb + 115))}, ${seam < 0.6 ? 0.52 : 0.28})`;
-          ctx.fillRect(x, top, colW + 0.8, wallH);
-        } else {
-          const wallGrad = ctx.createLinearGradient(0, top, 0, top + wallH);
-          const r1 = Math.min(255, Math.round(rr * sideShade * seam));
-          const g1 = Math.min(255, Math.round(gg * sideShade * seam));
-          const b1 = Math.min(255, Math.round(bb * sideShade * seam));
-          wallGrad.addColorStop(0, `rgb(${Math.round(r1 * 0.35)},${Math.round(g1 * 0.35)},${Math.round(b1 * 0.35)})`);
-          wallGrad.addColorStop(0.5, `rgb(${r1},${g1},${b1})`);
-          wallGrad.addColorStop(1, `rgb(${Math.round(r1 * 0.3)},${Math.round(g1 * 0.3)},${Math.round(b1 * 0.3)})`);
-          ctx.fillStyle = wallGrad;
-          ctx.fillRect(x, top, colW + 0.8, wallH);
-        }
-
-        // Crisp top/bottom architectural sonar wireframe edge when wave illuminates the wall!
-        const waveTotal = p1Glow + p2Glow + goldGlow + trmGlow;
-        if (waveTotal > 0.04 || c.isGlass) {
-          ctx.fillStyle =
-            trmGlow > 0.16
-              ? "#38BDF8"
-              : goldGlow > 0.16
-              ? "#FACC15"
-              : p2Glow > p1Glow
-              ? "#FF2A5F"
-              : c.isGlass
-              ? "#BAE6FD"
-              : "#B9FF2C";
-          ctx.fillRect(x, top, colW + 0.8, 2.2);
-          ctx.fillRect(x, top + wallH - 2.2, colW + 0.8, 2.2);
-        }
-      }
-
-      // Project 3D Opponent Billboard (visible if inside FOV & unoccluded OR lit by echo/TRM!)
-      if (p1.alive) {
-        const dx = p1.x - p0.x;
-        const dy = p1.y - p0.y;
-        const dist = Math.hypot(dx, dy);
-        let relAng = Math.atan2(dy, dx) - p0.angle;
-        while (relAng > Math.PI) relAng -= Math.PI * 2;
-        while (relAng < -Math.PI) relAng += Math.PI * 2;
-        if (Math.abs(relAng) < fov * 0.55 && dist > 12) {
-          const sx = (0.5 + relAng / fov) * ARENA_WIDTH;
-          const colIdx = Math.max(0, Math.min(numCols - 1, Math.floor((sx / ARENA_WIDTH) * numCols)));
-          const unoccluded = dist < cols[colIdx].dist + 18;
-          const hasEchoReveal =
-            unoccluded ||
-            Boolean(trmStep.active && trmStep.focusPeak) ||
-            (state.echoPings || []).some((ep) => ep.revealedFor === 0);
-
-          if (hasEchoReveal) {
-            const perp = Math.max(18, dist * Math.cos(relAng));
-            const h = Math.min(ARENA_HEIGHT * 0.72, (ARENA_HEIGHT * 52) / perp);
-            const w = h * 0.44;
-            ctx.save();
-            ctx.globalAlpha = unoccluded ? 0.95 : 0.45;
-            ctx.fillStyle = "#FF2A5F";
-            ctx.shadowBlur = 18;
-            ctx.shadowColor = "#FF2A5F";
-            ctx.fillRect(sx - w * 0.5, horizonY - h * 0.45, w, h * 0.9);
-            // Glowing thermal visor
-            ctx.fillStyle = "#FFFFFF";
-            ctx.fillRect(sx - w * 0.32, horizonY - h * 0.3, w * 0.64, h * 0.08);
-            ctx.shadowBlur = 0;
-            ctx.font = "800 10px 'JetBrains Mono', monospace";
-            ctx.fillStyle = "#FDA4AF";
-            ctx.textAlign = "center";
-            ctx.fillText(unoccluded ? `${p1.name} · ${Math.round(dist)}m` : "ACOUSTIC ECHO SILHOUETTE", sx, horizonY - h * 0.54);
-            ctx.restore();
-          }
+      if (gpuRendered) {
+        ctx.drawImage(gpu.canvas, 0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+      } else {
+        // Graceful Canvas2D fallback if WebGL2 is unavailable
+        const numCols = 200;
+        const cols = castAcoustic3DFrame(arena, p0.x, p0.y, p0.angle, wState.field, wState.trm, numCols, fov);
+        const colW = ARENA_WIDTH / numCols;
+        ctx.fillStyle = "#04060A";
+        ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+        for (let i = 0; i < numCols; i++) {
+          const c = cols[i];
+          const wallH = Math.min(ARENA_HEIGHT * 0.86, (ARENA_HEIGHT * 68) / Math.max(24, c.perpDist));
+          const top = horizonY - wallH * 0.5;
+          ctx.fillStyle = c.isGlass ? "rgba(56,189,248,0.35)" : "#141923";
+          ctx.fillRect(i * colW, top, colW + 0.8, wallH);
         }
       }
 
@@ -710,7 +595,7 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.font = "800 9.5px 'JetBrains Mono', monospace";
       ctx.fillStyle = "#B9FF2C";
       ctx.textAlign = "center";
-      ctx.fillText("3D DAREDEVIL PDE ECHOLOCATION · [V] 2D", ARENA_WIDTH / 2, ARENA_HEIGHT - 21);
+      ctx.fillText("GPU WEBGL2 RAYTRACED PDE 3D · [V] 2D", ARENA_WIDTH / 2, ARENA_HEIGHT - 21);
       ctx.restore();
 
       ctx.restore();
