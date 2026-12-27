@@ -7,7 +7,8 @@ import {
   isTargetVisibleInCone,
   resolveWallCollisions,
 } from "../visibility";
-import { createMatchState, PLAYER_RADIUS, stepMatch } from "../simulation";
+import { createMatchState, PLAYER_RADIUS, stepMatch, triggerVoiceSonar } from "../simulation";
+import { classifyPlaystyle, loadChampionGhost } from "../ghostDna";
 
 const IDLE = { moveX: 0, moveY: 0, aimAngle: 0, silent: false, fire: false, decoy: false };
 
@@ -149,5 +150,46 @@ describe("SIGNAL ZERO — 60Hz Deterministic Acoustic & Raycast Physics Suite", 
     expect(isTargetVisibleInCone(arena, 300, 200, 0, 160, 200)).toBe(false);
     // Target 140px ahead is visible
     expect(isTargetVisibleInCone(arena, 300, 200, 0, 440, 200)).toBe(true);
+  });
+
+  it("Shooting acoustic glass shatters the panel permanently for the round & spawns 18 neon shards", () => {
+    const st = createMatchState("nexus-grid", "2p-duel", "P1", "P2", "playing");
+    st.operators[0].x = 410;
+    st.operators[0].y = 140;
+    st.operators[1].x = 850;
+    st.operators[1].y = 500;
+    stepMatch(st, { ...IDLE, aimAngle: 0, fire: true }, IDLE, 1 / 60);
+
+    expect(st.shatteredWallIndices.length).toBe(1);
+    expect(st.shards.length).toBe(18);
+    expect(st.shakePower).toBeGreaterThan(5);
+  });
+
+  it("Live Mic Voice-Sonar exposes operator with VOICE PING ripple & callout", () => {
+    const st = createMatchState("nexus-grid", "1p-ai", "ACE", "GHOST", "playing");
+    triggerVoiceSonar(st, 0);
+    expect(st.ripples.some((r) => r.isVoice && r.owner === 0)).toBe(true);
+    expect(st.callout?.headline).toContain("VOICE LEAK");
+  });
+
+  it("Champion Ghost DNA boss mode & Playstyle Archetype classification work deterministically", () => {
+    const ghost = loadChampionGhost();
+    const st = createMatchState("nexus-grid", "ghost-boss", "ACE", ghost.tag, "playing");
+    for (let f = 0; f < 30; f++) {
+      stepMatch(st, { ...IDLE, moveX: 1, silent: true }, null, 1 / 60, ghost);
+    }
+    expect(st.recordedSamples.length).toBeGreaterThanOrEqual(4);
+    expect(
+      classifyPlaystyle({
+        silentTicks: 180,
+        totalTicks: 240,
+        decoysUsed: 1,
+        decoysBaited: 0,
+        wallbangs: 0,
+        blindKills: 1,
+        shotsFired: 2,
+        roundsWon: 2,
+      }).title
+    ).toBe("SILENT ASSASSIN");
   });
 });

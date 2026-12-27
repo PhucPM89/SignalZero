@@ -28,7 +28,13 @@ export const ArenaCanvas: React.FC<Props> = ({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const arena = getArenaById(state.arenaId);
+    const baseArena = getArenaById(state.arenaId);
+    const shatteredSet = new Set(state.shatteredWallIndices || []);
+    const arena =
+      shatteredSet.size > 0
+        ? { ...baseArena, walls: baseArena.walls.filter((_, idx) => !shatteredSet.has(idx)) }
+        : baseArena;
+
     const isKillcam = state.phase === "killcam" && state.killcamBuffer.length > 0;
     const kcFrame: KillcamFrame | null = isKillcam
       ? state.killcamBuffer[Math.min(state.killcamBuffer.length - 1, Math.floor(state.killcamPlaybackIdx))]
@@ -36,6 +42,14 @@ export const ArenaCanvas: React.FC<Props> = ({
 
     // In Killcam OR Broadcast X-Ray view -> FULL GOD-VIEW X-RAY!
     const xray = viewMode === "xray" || isKillcam || state.phase === "attract";
+
+    ctx.save();
+    // Deterministic Camera Screen Shake on shots, wallbangs & kills!
+    if (state.shakePower > 0.25 && !isKillcam) {
+      const sx = Math.sin(state.tick * 1.9) * state.shakePower;
+      const sy = Math.cos(state.tick * 2.3) * state.shakePower;
+      ctx.translate(sx, sy);
+    }
 
     // 1. Dark Cyber Grid Background
     ctx.fillStyle = xray ? "#070c18" : "#04070e";
@@ -106,14 +120,23 @@ export const ArenaCanvas: React.FC<Props> = ({
       }
     }
 
-    // 4. Draw Arena Walls (Solid Steel vs Pierceable Acoustic Glass)
-    for (const w of arena.walls) {
+    // 4. Draw Arena Walls (Solid Steel vs Pierceable Acoustic Glass; shattered baffles show broken frame!)
+    baseArena.walls.forEach((w, idx) => {
       ctx.save();
+      if (shatteredSet.has(idx)) {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 6]);
+        ctx.strokeRect(w.x, w.y, w.w, w.h);
+        ctx.setLineDash([]);
+        ctx.restore();
+        return;
+      }
       if (w.pierceable) {
-        ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+        ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
         ctx.fillRect(w.x, w.y, w.w, w.h);
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.72)";
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.8)";
+        ctx.lineWidth = 1.8;
         ctx.setLineDash([5, 3]);
         ctx.strokeRect(w.x, w.y, w.w, w.h);
         ctx.setLineDash([]);
@@ -125,11 +148,25 @@ export const ArenaCanvas: React.FC<Props> = ({
         ctx.strokeRect(w.x, w.y, w.w, w.h);
       }
       ctx.restore();
+    });
+
+    // 4b. Flying Shattered Neon Glass Shards
+    for (const sh of state.shards || []) {
+      const a = Math.max(0, 1 - sh.age / sh.maxAge);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = sh.color;
+      ctx.shadowBlur = 8;
+      ctx.shadowColor = sh.color;
+      ctx.translate(sh.x, sh.y);
+      ctx.rotate(sh.age * 10);
+      ctx.fillRect(-sh.size / 2, -sh.size / 2, sh.size, sh.size * 0.6);
+      ctx.restore();
     }
 
     // 5. Acoustic Sonar Ripples (Always visible through fog-of-war — core mechanic!)
     const ripplesToDraw = kcFrame
-      ? kcFrame.ripples
+      ? kcFrame.ripples.map((r) => ({ ...r, isVoice: false }))
       : state.ripples.map((r) => ({
           x: r.x,
           y: r.y,
@@ -138,11 +175,14 @@ export const ArenaCanvas: React.FC<Props> = ({
           alpha: Math.max(0, 1 - r.age / r.maxAge),
           isDecoy: r.isDecoy,
           isShot: r.isShot,
+          isVoice: Boolean(r.isVoice),
         }));
 
     for (const rp of ripplesToDraw) {
       ctx.save();
-      const baseCol = rp.isShot
+      const baseCol = rp.isVoice
+        ? "251, 191, 36"
+        : rp.isShot
         ? rp.owner === 0
           ? "34, 211, 238"
           : "244, 63, 94"
@@ -150,8 +190,8 @@ export const ArenaCanvas: React.FC<Props> = ({
         ? "34, 211, 238"
         : "251, 113, 133";
 
-      ctx.strokeStyle = `rgba(${baseCol}, ${rp.alpha * (rp.isShot ? 0.9 : 0.78)})`;
-      ctx.lineWidth = rp.isShot ? 3 : 2;
+      ctx.strokeStyle = `rgba(${baseCol}, ${rp.alpha * (rp.isShot || rp.isVoice ? 0.92 : 0.78)})`;
+      ctx.lineWidth = rp.isShot || rp.isVoice ? 3 : 2;
       if (xray && rp.isDecoy) ctx.setLineDash([6, 4]);
       ctx.beginPath();
       ctx.arc(rp.x, rp.y, Math.max(4, rp.r), 0, Math.PI * 2);
@@ -166,8 +206,12 @@ export const ArenaCanvas: React.FC<Props> = ({
         ctx.stroke();
       }
 
-      // Crowd X-Ray reveals fake Decoy tags so spectators gasp!
-      if (xray && rp.isDecoy && rp.alpha > 0.35) {
+      if (rp.isVoice && rp.alpha > 0.3) {
+        ctx.font = "800 10px 'JetBrains Mono', monospace";
+        ctx.fillStyle = `rgba(253, 224, 71, ${rp.alpha})`;
+        ctx.textAlign = "center";
+        ctx.fillText("🎤 VOICE LEAK!", rp.x, rp.y - 12);
+      } else if (xray && rp.isDecoy && rp.alpha > 0.35) {
         ctx.font = "700 9px 'JetBrains Mono', monospace";
         ctx.fillStyle = `rgba(251, 191, 36, ${rp.alpha})`;
         ctx.textAlign = "center";
@@ -337,6 +381,8 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.fillText(`R${state.roundNumber} · ${n}`, ARENA_WIDTH / 2, ARENA_HEIGHT / 2);
       ctx.restore();
     }
+
+    ctx.restore();
   }, [state, viewMode]);
 
   const toArenaCoords = (e: React.MouseEvent<HTMLCanvasElement>): [number, number] => {

@@ -1,9 +1,21 @@
 import { getArenaById, isPointInMetalZone, type ArenaDef } from "./arena";
 import { computeGhostAIInput, createInitialAIMemory, type AgentMemory, type PlayerInput } from "./ai";
+import { blendChampionGhostInput, type ChampionGhostDNA, type GhostSample } from "./ghostDna";
 import { castRayAgainstWalls, hasLineOfSight, isTargetVisibleInCone, resolveWallCollisions } from "./visibility";
 
-export type MatchMode = "1p-ai" | "2p-duel";
+export type MatchMode = "1p-ai" | "ghost-boss" | "2p-duel";
 export type MatchPhase = "attract" | "countdown" | "playing" | "killcam" | "match_over";
+
+export interface GlassShard {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  maxAge: number;
+  color: string;
+  size: number;
+}
 
 export interface OperatorState {
   id: 0 | 1;
@@ -33,6 +45,7 @@ export interface SonarRipple {
   maxRadius: number;
   isDecoy: boolean;
   isShot: boolean;
+  isVoice?: boolean;
 }
 
 export interface DecoyOrb {
@@ -107,6 +120,12 @@ export interface MatchState {
   killcamPlaybackIdx: number;
   killcamHeadline: string;
   pendingAudio: AudioTrigger[];
+  // v2 Destructible Glass + Juice + Champion Ghost DNA Telemetry
+  shatteredWallIndices: number[];
+  shards: GlassShard[];
+  shakePower: number;
+  recordedSamples: GhostSample[];
+  p0Stats: { silentTicks: number; totalTicks: number; decoysUsed: number; shotsFired: number };
 }
 
 export const PLAYER_RADIUS = 15;
@@ -187,7 +206,31 @@ export function createMatchState(
     killcamPlaybackIdx: 0,
     killcamHeadline: "",
     pendingAudio: [],
+    shatteredWallIndices: [],
+    shards: [],
+    shakePower: 0,
+    recordedSamples: [],
+    p0Stats: { silentTicks: 0, totalTicks: 0, decoysUsed: 0, shotsFired: 0 },
   };
+}
+
+export function triggerVoiceSonar(state: MatchState, owner: 0 | 1 = 0): void {
+  if (state.phase !== "playing") return;
+  const op = state.operators[owner];
+  if (!op.alive) return;
+  state.ripples.push({
+    id: state.nextEntityId++,
+    owner,
+    x: op.x,
+    y: op.y,
+    age: 0,
+    maxAge: 1.6,
+    maxRadius: 310,
+    isDecoy: false,
+    isShot: false,
+    isVoice: true,
+  });
+  pushCallout(state, "MIC VOICE LEAK!", `${op.name} spoke into mic — location exposed on sonar!`, "amber", 1.8);
 }
 
 function resetRoundInPlace(state: MatchState, arena: ArenaDef): void {
@@ -219,6 +262,9 @@ function resetRoundInPlace(state: MatchState, arena: ArenaDef): void {
   state.aiMemory = createInitialAIMemory(arena);
   state.killcamBuffer = [];
   state.killcamPlaybackIdx = 0;
+  state.shatteredWallIndices = [];
+  state.shards = [];
+  state.shakePower = 0;
 }
 
 function pushCallout(
@@ -300,11 +346,33 @@ export function stepMatch(
   state: MatchState,
   input0: PlayerInput,
   input1Override: PlayerInput | null,
-  dt = 1 / 60
+  dt = 1 / 60,
+  championGhost: ChampionGhostDNA | null = null
 ): MatchState {
-  const arena = getArenaById(state.arenaId);
+  const baseArena = getArenaById(state.arenaId);
+  const shatteredSet = new Set(state.shatteredWallIndices);
+  const arena: ArenaDef =
+    shatteredSet.size > 0
+      ? { ...baseArena, walls: baseArena.walls.filter((_, idx) => !shatteredSet.has(idx)) }
+      : baseArena;
+
   state.tick += 1;
   state.pendingAudio = [];
+  state.shakePower = Math.max(0, state.shakePower - dt * 28);
+
+  // Age & move glass/spark shards cleanly in all phases
+  for (let i = state.shards.length - 1; i >= 0; i--) {
+    const sh = state.shards[i];
+    sh.age += dt;
+    if (sh.age >= sh.maxAge) {
+      state.shards.splice(i, 1);
+      continue;
+    }
+    sh.x += sh.vx * dt;
+    sh.y += sh.vy * dt;
+    sh.vx *= 0.94;
+    sh.vy *= 0.94;
+  }
 
   if (state.callout) {
     state.callout.age += dt;
@@ -358,18 +426,47 @@ export function stepMatch(
   // Phase 3: Active Round Simulation
   state.roundClockSec = Math.max(0, state.roundClockSec - dt);
 
-  const input1: PlayerInput =
-    state.mode === "1p-ai" && !input1Override
-      ? computeGhostAIInput(
-          arena,
-          state.operators[1],
-          state.operators[0],
-          state.ripples,
-          state.aiMemory,
-          dt,
-          state.roundNumber * 1.7
-        )
-      : input1Override || { moveX: 0, moveY: 0, aimAngle: state.operators[1].angle, silent: false, fire: false, decoy: false };
+  let input1: PlayerInput;
+  if ((state.mode === "1p-ai" || state.mode === "ghost-boss") && !input1Override) {
+    const adaptive = computeGhostAIInput(
+      arena,
+      state.operators[1],
+      state.operators[0],
+      state.ripples,
+      state.aiMemory,
+      dt,
+      state.roundNumber * 1.7
+    );
+    const hasSignal = state.aiMemory.lastHeardAge < 1.2;
+    input1 =
+      state.mode === "ghost-boss" && championGhost
+        ? blendChampionGhostInput(championGhost, state.tick, adaptive, hasSignal)
+        : adaptive;
+  } else {
+    input1 = input1Override || {
+      moveX: 0,
+      moveY: 0,
+      aimAngle: state.operators[1].angle,
+      silent: false,
+      fire: false,
+      decoy: false,
+    };
+  }
+
+  // Record P0 Champion DNA samples (10Hz) & archetype telemetry
+  state.p0Stats.totalTicks += 1;
+  if (input0.silent) state.p0Stats.silentTicks += 1;
+  if (input0.decoy && state.operators[0].decoyCooldown <= 0) state.p0Stats.decoysUsed += 1;
+  if (input0.fire && state.operators[0].fireCooldown <= 0) state.p0Stats.shotsFired += 1;
+  if (state.tick % 6 === 0 && state.recordedSamples.length < 240) {
+    state.recordedSamples.push({
+      mx: Number(input0.moveX.toFixed(2)),
+      my: Number(input0.moveY.toFixed(2)),
+      ang: Number(input0.aimAngle.toFixed(2)),
+      sil: input0.silent,
+      dec: input0.decoy,
+    });
+  }
 
   const inputs: [PlayerInput, PlayerInput] = [input0, input1];
 
@@ -506,6 +603,44 @@ export function stepMatch(
     const endDist = targetHitDist !== null ? targetHitDist : solidHit.dist;
     const wallbanged = visualHit.wall?.pierceable === true && endDist > visualHit.dist + 2;
     const hitTarget = targetHitDist !== null;
+    state.shakePower = Math.max(state.shakePower, hitTarget ? 12 : wallbanged ? 9 : 4.5);
+
+    // SHATTER destructible acoustic glass panel on shot impact!
+    if (visualHit.wall?.pierceable) {
+      const origIdx = baseArena.walls.findIndex(
+        (w) => w.x === visualHit.wall!.x && w.y === visualHit.wall!.y && w.w === visualHit.wall!.w
+      );
+      if (origIdx >= 0 && !state.shatteredWallIndices.includes(origIdx)) {
+        state.shatteredWallIndices.push(origIdx);
+        // Spawn 18 deterministic neon cyan shards exploding along bullet trajectory!
+        for (let k = 0; k < 18; k++) {
+          const spread = ((k / 17) - 0.5) * 1.9;
+          const spd = 110 + ((k * 47) % 190);
+          state.shards.push({
+            x: visualHit.x,
+            y: visualHit.y,
+            vx: Math.cos(shooter.angle + spread) * spd,
+            vy: Math.sin(shooter.angle + spread) * spd,
+            age: 0,
+            maxAge: 0.7 + (k % 4) * 0.14,
+            color: k % 3 === 0 ? "#fde047" : "#38bdf8",
+            size: 3 + (k % 3) * 1.8,
+          });
+        }
+        // Glass shatter emits a loud arena-wide acoustic ripple!
+        state.ripples.push({
+          id: state.nextEntityId++,
+          owner: shooter.id,
+          x: visualHit.x,
+          y: visualHit.y,
+          age: 0,
+          maxAge: 1.65,
+          maxRadius: 320,
+          isDecoy: false,
+          isShot: true,
+        });
+      }
+    }
 
     state.beams.push({
       id: state.nextEntityId++,

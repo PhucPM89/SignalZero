@@ -5,7 +5,7 @@ export interface LeaderboardEntry {
   tag: string;
   score: number;
   arenaId: string;
-  mode: "1p-ai" | "2p-duel";
+  mode: "1p-ai" | "ghost-boss" | "2p-duel";
   wallbangs: number;
   blindKills: number;
   decoysBaited: number;
@@ -15,7 +15,7 @@ export interface LeaderboardEntry {
 export interface QueueEntry {
   id: string;
   tag: string;
-  mode: "1p-ai" | "2p-duel";
+  mode: "1p-ai" | "ghost-boss" | "2p-duel";
   joinedAt: number;
 }
 
@@ -92,7 +92,7 @@ export type BoothMessage =
   | { type: "STATE_SNAPSHOT"; snapshot: MatchState }
   | { type: "LEADERBOARD_SYNC"; leaderboard: LeaderboardEntry[] }
   | { type: "QUEUE_SYNC"; queue: QueueEntry[] }
-  | { type: "OPS_START_MATCH"; tag: string; mode: "1p-ai" | "2p-duel"; arenaId: string }
+  | { type: "OPS_START_MATCH"; tag: string; mode: "1p-ai" | "ghost-boss" | "2p-duel"; arenaId: string }
   | { type: "OPS_RESET_ATTRACT" };
 
 let sharedChannel: BroadcastChannel | null = null;

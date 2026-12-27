@@ -18,8 +18,10 @@ Most booth mini-games are single-player aim clickers or reaction timers that are
 1. **Asymmetric Crowd Spectacle (`Dual-Screen X-Ray Booth OS`):**
    - Players on the kiosk (`?screen=play`) fight inside dynamic **2D Raycast Fog-of-War** — hunting enemies purely via expanding **Acoustic Footstep Sonar Ripples**, throwing **Holographic Decoy Bluffs**, and firing **Rail-Ping Wallbangs** through cyan acoustic glass baffles.
    - Spectators on the overhead screen (`?screen=broadcast`, zero-Wi-Fi `BroadcastChannel` sync) watch **X-RAY GOD-VIEW** with both players, `"DECOY BLUFF"` markers, a live **Crowd Tension ECG**, esports caster callouts (`"BAITED BY DECOY!"`, `"ACOUSTIC WALLBANG!"`, `"BLIND SONAR SNIPE!"`), and automatic **0.4× Slow-Mo X-Ray Killcam Replays**!
-2. **60-Second Booth Tempo (`Bo3 · 20s Rounds`):**
-   - Zero login, instant attract-mode live AI demo, **1P vs Adaptive Tactical Ghost AI** OR **2P Local Keyboard Duel**, 3-letter arcade leaderboard tag, and Staff Ops Queue Manager (`?screen=ops`).
+2. **Destructible Shattering Acoustic Glass + Live Mic Voice-Sonar + #1 Champion Ghost DNA (v2):**
+   - **Shattering Acoustic Glass:** Punching a Rail-Ping through cyan dashed baffles shatters the panel with 18 flying neon shards, screen shake, and a permanent tactical breach hole (`+550 ACOUSTIC WALLBANG`).
+   - **Live Microphone Voice-Sonar (`🎤 Mic Stealth`):** On a loud booth floor, speaking or trash-talking above threshold emits a real amber **`VOICE LEAK!`** sonar ripple exposing your operator in the fog.
+   - **#1 Champion Ghost-DNA Cloning (`BEAT #1 GHOST`):** Every booth champion's recorded 10Hz movement & decoy rhythm is cloned into a playable Ghost Boss for the next fan in line, paired with a downloadable **Tactical Scout Card (`.png`)** archetype souvenir.
 3. **100% Original Code-Only Art & Procedural WebAudio Synth:**
    - Every visual polygon, sonar shockwave, and tactile sound effect (footsteps, metal floor echoes, decoy glitch, railgun wallbang, clutch fanfare) is synthesized procedurally in TypeScript + HTML5 Canvas + WebAudio API — zero external copyrighted assets.
 
