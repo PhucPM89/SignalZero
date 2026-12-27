@@ -74,6 +74,7 @@ export default function App() {
   const [opsNewTag, setOpsNewTag] = useState<string>("");
   const [championGhost, setChampionGhost] = useState<ChampionGhostDNA>(() => loadChampionGhost());
   const [micEnabled, setMicEnabled] = useState<boolean>(false);
+  const [blackoutMode, setBlackoutMode] = useState<boolean>(false);
   const [micLevel, setMicLevel] = useState<number>(0);
   const voiceCooldownRef = useRef<number>(0);
 
@@ -139,6 +140,25 @@ export default function App() {
       if (code === "Space") {
         e.preventDefault();
         pendingFire0Ref.current = true;
+      } else if (code === "KeyF") {
+        // Active Bat-Echolocation PDE Sonar Pulse!
+        const st = stateRef.current;
+        if (st.phase === "playing" && st.operators[0].alive) {
+          st.ripples.push({
+            id: st.nextEntityId++,
+            owner: 0,
+            x: st.operators[0].x,
+            y: st.operators[0].y,
+            age: 0,
+            maxAge: 1.5,
+            maxRadius: 340,
+            isDecoy: false,
+            isShot: true,
+          });
+          soundEngine.play({ kind: "decoy" });
+        }
+      } else if (code === "KeyB") {
+        setBlackoutMode((v) => !v);
       } else if (code === "KeyE") {
         pendingDecoy0Ref.current = true;
       } else if (code === "Enter") {
@@ -657,6 +677,7 @@ export default function App() {
           <ArenaCanvas
             state={renderState}
             viewMode="player"
+            blackout={blackoutMode}
             onMouseAim={(x, y) => {
               mouseArenaRef.current = { x, y };
             }}
@@ -743,6 +764,18 @@ export default function App() {
         </button>
 
         <button
+          onClick={() => setBlackoutMode((v) => !v)}
+          className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-mono font-bold border inline-flex items-center gap-1 backdrop-blur-md transition ${
+            blackoutMode
+              ? "bg-[#B9FF2C] border-[#B9FF2C] text-[#050608]"
+              : "bg-black/60 border-white/10 text-white/70 hover:text-white"
+          }`}
+          title="Crowd Event Override [B]: Blackout kills all flashlights ? pure 2D PDE Wave-Equation Echolocation!"
+        >
+          {blackoutMode ? "BLACKOUT: ON" : "Blackout [B]"}
+        </button>
+
+        <button
           onClick={() => window.open(`${window.location.pathname}?screen=broadcast`, "_blank")}
           className="px-2.5 py-1.5 rounded-full bg-[#FF2A5F]/90 hover:bg-[#FF2A5F] text-white text-[10.5px] font-mono font-bold inline-flex items-center gap-1 transition"
           title="Open Dedicated Crowd Broadcast Screen (?screen=broadcast)"
@@ -793,7 +826,7 @@ export default function App() {
             </span>
           </div>
           <div className="hidden md:flex px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/10 items-center gap-2 text-white/50">
-            <span>SHIFT Silent | Wallbang Glass +550</span>
+            <span>[F] PDE Sonar Ping | [B] Blackout | SHIFT Silent</span>
           </div>
         </div>
       )}

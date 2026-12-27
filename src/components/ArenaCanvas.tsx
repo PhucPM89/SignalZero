@@ -2,10 +2,20 @@ import React, { useEffect, useRef } from "react";
 import { ARENA_HEIGHT, ARENA_WIDTH, getArenaById } from "../engine/arena";
 import type { KillcamFrame, MatchState } from "../engine/simulation";
 import { castRayAgainstWalls, computeVisionConePolygon, isTargetVisibleInCone } from "../engine/visibility";
+import {
+  createAcousticWaveField,
+  injectAcousticImpulse,
+  rebuildWaveMaterials,
+  stepAcousticWaveField,
+  WAVE_H,
+  WAVE_W,
+  type AcousticWaveField,
+} from "../engine/waveGrid";
 
 interface Props {
   state: MatchState;
   viewMode: "player" | "xray";
+  blackout?: boolean;
   onMouseAim?: (arenaX: number, arenaY: number) => void;
   onMouseFire?: () => void;
   onMouseDecoy?: () => void;
@@ -15,12 +25,21 @@ interface Props {
 export const ArenaCanvas: React.FC<Props> = ({
   state,
   viewMode,
+  blackout = false,
   onMouseAim,
   onMouseFire,
   onMouseDecoy,
   compact = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const waveRef = useRef<{
+    arenaId: string;
+    shatteredKey: string;
+    seenRippleIds: Set<number>;
+    field: AcousticWaveField;
+    offscreen: HTMLCanvasElement | null;
+    imgData: ImageData | null;
+  } | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -146,9 +165,11 @@ export const ArenaCanvas: React.FC<Props> = ({
     };
 
     if (xray) {
-      drawCone(p0, "rgba(185, 255, 44, 0.20)", "rgba(185, 255, 44, 0.30)");
-      drawCone(p1, "rgba(255, 42, 95, 0.20)", "rgba(255, 42, 95, 0.30)");
-    } else {
+      if (!blackout) {
+        drawCone(p0, "rgba(185, 255, 44, 0.20)", "rgba(185, 255, 44, 0.30)");
+        drawCone(p1, "rgba(255, 42, 95, 0.20)", "rgba(255, 42, 95, 0.30)");
+      }
+    } else if (!blackout) {
       drawCone(p0, "rgba(185, 255, 44, 0.26)", "rgba(185, 255, 44, 0.38)");
       if (state.mode === "2p-duel") {
         drawCone(p1, "rgba(255, 42, 95, 0.22)", "rgba(255, 42, 95, 0.32)");
@@ -233,9 +254,9 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.restore();
     });
 
-    // 4b. True Pitch-Black Fog-of-War Shadow Mask (Player View ONLY!)
+    // 4b. True Pitch-Black Fog-of-War Shadow Mask (Player View ONLY — in BLACKOUT mode even vision cones die!)
     if (!xray) {
-      const cone0 = p0.alive ? computeVisionConePolygon(arena, p0.x, p0.y, p0.angle, 1.28, 360, 64) : [];
+      const cone0 = !blackout && p0.alive ? computeVisionConePolygon(arena, p0.x, p0.y, p0.angle, 1.28, 360, 64) : [];
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
@@ -244,10 +265,11 @@ export const ArenaCanvas: React.FC<Props> = ({
         ctx.closePath();
       }
       if (p0.alive) {
-        ctx.moveTo(p0.x + 64, p0.y);
-        ctx.arc(p0.x, p0.y, 64, 0, Math.PI * 2);
+        const selfR = blackout ? 44 : 64;
+        ctx.moveTo(p0.x + selfR, p0.y);
+        ctx.arc(p0.x, p0.y, selfR, 0, Math.PI * 2);
       }
-      if (state.mode === "2p-duel" && p1.alive) {
+      if (!blackout && state.mode === "2p-duel" && p1.alive) {
         const cone1 = computeVisionConePolygon(arena, p1.x, p1.y, p1.angle, 1.28, 360, 56);
         if (cone1.length > 2) {
           cone1.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
@@ -256,9 +278,81 @@ export const ArenaCanvas: React.FC<Props> = ({
         ctx.moveTo(p1.x + 64, p1.y);
         ctx.arc(p1.x, p1.y, 64, 0, Math.PI * 2);
       }
-      ctx.fillStyle = "rgba(3, 3, 5, 0.93)";
+      ctx.fillStyle = blackout ? "rgba(2, 2, 4, 0.97)" : "rgba(3, 3, 5, 0.93)";
       ctx.fill("evenodd");
       ctx.restore();
+    }
+
+    // 4b-PDE. REAL-TIME 2D ACOUSTIC WAVE-EQUATION PDE INTERFERENCE FIELD (Diffracts around corners & bounces off concrete!)
+    const shKey = (state.shatteredWallIndices || []).join(",");
+    if (!waveRef.current || waveRef.current.arenaId !== state.arenaId) {
+      const off = document.createElement("canvas");
+      off.width = WAVE_W;
+      off.height = WAVE_H;
+      const octx = off.getContext("2d");
+      waveRef.current = {
+        arenaId: state.arenaId,
+        shatteredKey: shKey,
+        seenRippleIds: new Set<number>(),
+        field: createAcousticWaveField(baseArena, state.shatteredWallIndices || []),
+        offscreen: off,
+        imgData: octx ? octx.createImageData(WAVE_W, WAVE_H) : null,
+      };
+    }
+    const wState = waveRef.current;
+    if (wState.shatteredKey !== shKey) {
+      wState.shatteredKey = shKey;
+      rebuildWaveMaterials(wState.field, baseArena, state.shatteredWallIndices || []);
+    }
+    // Inject newly spawned ripples into the 2D PDE grid
+    for (const rp of state.ripples) {
+      if (!rp.isEcho && !wState.seenRippleIds.has(rp.id)) {
+        wState.seenRippleIds.add(rp.id);
+        if (wState.seenRippleIds.size > 200) wState.seenRippleIds.clear();
+        const amp = rp.isShot ? 3.8 : rp.isVoice ? 3.4 : rp.isDecoy ? 2.4 : rp.maxRadius > 200 ? 2.7 : 1.75;
+        injectAcousticImpulse(wState.field, rp.x, rp.y, amp, rp.owner, rp.isShot ? 3.1 : 2.3);
+      }
+    }
+    stepAcousticWaveField(wState.field, 2);
+
+    if (wState.offscreen && wState.imgData) {
+      const octx = wState.offscreen.getContext("2d");
+      if (octx) {
+        const px = wState.imgData.data;
+        const curr = wState.field.curr;
+        const own = wState.field.ownerField;
+        for (let i = 0; i < curr.length; i++) {
+          const e = Math.abs(curr[i]);
+          const o = i * 4;
+          if (e < 0.035) {
+            px[o] = 0;
+            px[o + 1] = 0;
+            px[o + 2] = 0;
+            px[o + 3] = 0;
+          } else {
+            // Crisp wave-crest contrast curve: preserves razor-sharp diffraction rings & concrete geometry!
+            const raw = Math.min(1, e * 1.15);
+            const crest = Math.pow(raw, 1.35);
+            const t = own[i]; // +1 = Acid-Lime P1, -1 = Thermal-Crimson P2
+            if (t >= 0) {
+              px[o] = Math.round(130 + 65 * crest);
+              px[o + 1] = Math.round(220 + 35 * crest);
+              px[o + 2] = Math.round(32 + 55 * crest * crest);
+            } else {
+              px[o] = 245;
+              px[o + 1] = Math.round(35 + 65 * crest * crest);
+              px[o + 2] = Math.round(85 + 50 * crest * crest);
+            }
+            px[o + 3] = Math.min(155, Math.round(crest * (blackout ? 165 : 125)));
+          }
+        }
+        octx.putImageData(wState.imgData, 0, 0);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(wState.offscreen, 0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+        ctx.restore();
+      }
     }
 
     // 4c. Mid-Round OVERDRIVE EMP CORE
@@ -553,7 +647,7 @@ export const ArenaCanvas: React.FC<Props> = ({
     }
 
     ctx.restore();
-  }, [state, viewMode]);
+  }, [state, viewMode, blackout]);
 
   const toArenaCoords = (e: React.MouseEvent<HTMLCanvasElement>): [number, number] => {
     const rect = e.currentTarget.getBoundingClientRect();
