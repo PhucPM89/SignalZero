@@ -429,7 +429,7 @@ export const ArenaCanvas: React.FC<Props> = ({
       const colW = ARENA_WIDTH / numCols;
       const horizonY = ARENA_HEIGHT * 0.5;
 
-      // Pitch-black ceiling & perspective acoustic floor
+      // Pitch-black ceiling & TRUE 3D PERSPECTIVE FLOOR-CASTING OF THE LIVE 2D PDE WAVE FIELD!
       const ceilGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
       ceilGrad.addColorStop(0, "#020305");
       ceilGrad.addColorStop(1, "#07090E");
@@ -437,13 +437,59 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.fillRect(0, 0, ARENA_WIDTH, horizonY);
 
       const floorGrad = ctx.createLinearGradient(0, horizonY, 0, ARENA_HEIGHT);
-      floorGrad.addColorStop(0, "#07090E");
-      floorGrad.addColorStop(1, "#0E1218");
+      floorGrad.addColorStop(0, "#06080D");
+      floorGrad.addColorStop(1, "#0E131B");
       ctx.fillStyle = floorGrad;
       ctx.fillRect(0, horizonY, ARENA_WIDTH, ARENA_HEIGHT - horizonY);
 
+      // Inverse-project live 2D PDE waves directly onto the 3D perspective floor plane!
+      const floorStepX = 12;
+      const floorStepY = 8;
+      const cosA = Math.cos(p0.angle);
+      const sinA = Math.sin(p0.angle);
+      const halfFov = fov * 0.5;
+      const planeScale = Math.tan(halfFov);
+      const p1Buf = wState.field.curr0;
+      const p2Buf = wState.field.curr1;
+      const intBuf = wState.field.interference;
+      const trmBuf = wState.trm.active ? wState.trm.currTR : null;
+
+      for (let sy = horizonY + 8; sy < ARENA_HEIGHT; sy += floorStepY) {
+        const rowDist = (ARENA_HEIGHT * 34) / Math.max(4, sy - horizonY);
+        if (rowDist > 760) continue;
+        const distFade = Math.max(0.08, 1 - rowDist / 760);
+        for (let sx = 0; sx < ARENA_WIDTH; sx += floorStepX) {
+          const camXNorm = ((sx + floorStepX * 0.5) / ARENA_WIDTH) * 2 - 1;
+          const wx = p0.x + (cosA - sinA * camXNorm * planeScale) * rowDist;
+          const wy = p0.y + (sinA + cosA * camXNorm * planeScale) * rowDist;
+          if (wx < 8 || wx >= ARENA_WIDTH - 8 || wy < 8 || wy >= ARENA_HEIGHT - 8) continue;
+          const gx = Math.floor((wx / ARENA_WIDTH) * WAVE_W);
+          const gy = Math.floor((wy / ARENA_HEIGHT) * WAVE_H);
+          const idx = gy * WAVE_W + gx;
+
+          const e1 = Math.abs(p1Buf[idx]);
+          const e2 = Math.abs(p2Buf[idx]);
+          const eI = intBuf[idx];
+          const eT = trmBuf ? Math.abs(trmBuf[idx]) : 0;
+          const tot = e1 + e2 + eT;
+          if (tot < 0.05) continue;
+
+          const a = Math.min(0.75, tot * 0.42 * distFade);
+          if (eT > 0.14) {
+            ctx.fillStyle = `rgba(56, 228, 255, ${a})`;
+          } else if (eI > 0.08) {
+            ctx.fillStyle = `rgba(250, 204, 21, ${Math.min(0.88, a * 1.4)})`;
+          } else if (e2 > e1) {
+            ctx.fillStyle = `rgba(255, 42, 95, ${a})`;
+          } else {
+            ctx.fillStyle = `rgba(185, 255, 44, ${a})`;
+          }
+          ctx.fillRect(sx, sy, floorStepX + 0.5, floorStepY + 0.5);
+        }
+      }
+
       // Perspective sonar floor scanlines
-      ctx.strokeStyle = "rgba(185, 255, 44, 0.06)";
+      ctx.strokeStyle = "rgba(185, 255, 44, 0.07)";
       ctx.lineWidth = 1;
       for (let r = 1; r <= 7; r++) {
         const fy = horizonY + Math.pow(r / 7, 1.8) * (ARENA_HEIGHT - horizonY);
@@ -547,6 +593,97 @@ export const ArenaCanvas: React.FC<Props> = ({
           }
         }
       }
+
+      // 3D Tactical Railgun Viewmodel (Bottom-Right Perspective Weapon with Sway, Recoil & Charge Core!)
+      const swayX = Math.sin(state.tick * 0.09) * 5;
+      const swayY = Math.cos(state.tick * 0.18) * 3;
+      const recoil = p0.fireCooldown > 0.45 ? (p0.fireCooldown - 0.45) * 85 : 0;
+      const gunX = ARENA_WIDTH * 0.57 + swayX;
+      const gunY = ARENA_HEIGHT - 120 + swayY + recoil;
+      const isChargedGold = Boolean(wState.resonanceFlash);
+      const gunAccent = isChargedGold ? "#FACC15" : "#B9FF2C";
+
+      ctx.save();
+      // Muzzle flash laser beam into 3D vanishing point when firing!
+      if (p0.fireCooldown > 0.56) {
+        ctx.strokeStyle = gunAccent;
+        ctx.lineWidth = 5;
+        ctx.shadowBlur = 18;
+        ctx.shadowColor = gunAccent;
+        ctx.beginPath();
+        ctx.moveTo(gunX - 18, gunY - 42);
+        ctx.lineTo(ARENA_WIDTH / 2, horizonY);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+
+      // Main chassis polygon
+      ctx.fillStyle = "#0F1219";
+      ctx.strokeStyle = "rgba(255,255,255,0.22)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(gunX - 28, gunY - 48);
+      ctx.lineTo(gunX + 18, gunY - 38);
+      ctx.lineTo(gunX + 95, gunY + 135);
+      ctx.lineTo(gunX - 6, gunY + 135);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing acoustic capacitor rail strips
+      ctx.strokeStyle = gunAccent;
+      ctx.lineWidth = 3;
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = gunAccent;
+      ctx.beginPath();
+      ctx.moveTo(gunX - 16, gunY - 36);
+      ctx.lineTo(gunX + 34, gunY + 84);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.restore();
+
+      // 3D Top Acoustic Compass Tape (N · E · S · W + live enemy acoustic bearing tick!)
+      ctx.save();
+      const tapeW = 280;
+      const tapeX = ARENA_WIDTH / 2 - tapeW / 2;
+      const tapeY = 66;
+      ctx.fillStyle = "rgba(5, 6, 8, 0.72)";
+      ctx.fillRect(tapeX, tapeY, tapeW, 20);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+      ctx.strokeRect(tapeX, tapeY, tapeW, 20);
+
+      const cardinals: Array<[string, number]> = [
+        ["E", 0],
+        ["S", Math.PI / 2],
+        ["W", Math.PI],
+        ["N", -Math.PI / 2],
+      ];
+      ctx.font = "800 9px 'JetBrains Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const [lbl, ang] of cardinals) {
+        let d = ang - p0.angle;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        if (Math.abs(d) < fov * 0.6) {
+          const cxT = ARENA_WIDTH / 2 + (d / fov) * tapeW;
+          ctx.fillStyle = "rgba(244, 244, 245, 0.75)";
+          ctx.fillText(lbl, cxT, tapeY + 10);
+        }
+      }
+      // Show Crimson Acoustic Bearing tick on compass when enemy is emitting waves!
+      if (waveTel.p2Energy > 0.04 && p1.alive) {
+        let dE = Math.atan2(p1.y - p0.y, p1.x - p0.x) - p0.angle;
+        while (dE > Math.PI) dE -= Math.PI * 2;
+        while (dE < -Math.PI) dE += Math.PI * 2;
+        const clamped = Math.max(-0.48, Math.min(0.48, dE / fov));
+        const bx = ARENA_WIDTH / 2 + clamped * tapeW;
+        ctx.fillStyle = "#FF2A5F";
+        ctx.beginPath();
+        ctx.arc(bx, tapeY + 10, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
 
       // 3D First-Person Tactical Railgun Reticle + Acoustic Bearing HUD
       ctx.save();

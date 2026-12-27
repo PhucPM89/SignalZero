@@ -1,8 +1,8 @@
 import type { AudioTrigger } from "./simulation";
 
 /**
- * 100% Procedural WebAudio Foley & Esports Hype Synth.
- * Zero external MP3/WAV assets — guaranteed offline & zero copyright/IP risk!
+ * 100% Procedural WebAudio Foley & True Binaural 3D Stereo Spatial Synth.
+ * Uses StereoPannerNode for left/right ear echolocation localization — zero external assets!
  */
 class ProceduralAudioEngine {
   private ctx: AudioContext | null = null;
@@ -11,7 +11,9 @@ class ProceduralAudioEngine {
   private ensureContext(): AudioContext | null {
     if (this.muted || typeof window === "undefined") return null;
     if (!this.ctx) {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AC) return null;
       this.ctx = new AC();
     }
@@ -21,10 +23,22 @@ class ProceduralAudioEngine {
     return this.ctx;
   }
 
-  public play(trigger: AudioTrigger): void {
+  private createOutputNode(ctx: AudioContext, pan = 0): AudioNode {
+    const clamped = Math.max(-1, Math.min(1, pan));
+    if (typeof ctx.createStereoPanner === "function" && Math.abs(clamped) > 0.01) {
+      const panner = ctx.createStereoPanner();
+      panner.pan.setValueAtTime(clamped, ctx.currentTime);
+      panner.connect(ctx.destination);
+      return panner;
+    }
+    return ctx.destination;
+  }
+
+  public play(trigger: AudioTrigger, pan = 0): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const out = this.createOutputNode(ctx, pan);
 
     if (trigger.kind === "footstep" || trigger.kind === "metal_step") {
       const osc = ctx.createOscillator();
@@ -35,7 +49,7 @@ class ProceduralAudioEngine {
       osc.frequency.exponentialRampToValueAtTime(34, now + 0.08);
       gain.gain.setValueAtTime(trigger.kind === "metal_step" ? 0.14 : 0.08, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-      osc.connect(gain).connect(ctx.destination);
+      osc.connect(gain).connect(out);
       osc.start(now);
       osc.stop(now + 0.1);
       return;
@@ -49,7 +63,7 @@ class ProceduralAudioEngine {
       osc.frequency.exponentialRampToValueAtTime(1180, now + 0.12);
       gain.gain.setValueAtTime(0.09, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-      osc.connect(gain).connect(ctx.destination);
+      osc.connect(gain).connect(out);
       osc.start(now);
       osc.stop(now + 0.16);
       return;
@@ -63,12 +77,11 @@ class ProceduralAudioEngine {
       osc.frequency.exponentialRampToValueAtTime(52, now + 0.24);
       gain.gain.setValueAtTime(trigger.kind === "shot" ? 0.15 : 0.24, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
-      osc.connect(gain).connect(ctx.destination);
+      osc.connect(gain).connect(out);
       osc.start(now);
       osc.stop(now + 0.27);
 
       if (trigger.kind === "kill" || trigger.kind === "wallbang") {
-        // Sub-bass impact drop + high sonar chime
         const chime = ctx.createOscillator();
         const cg = ctx.createGain();
         chime.type = "sine";
@@ -76,7 +89,7 @@ class ProceduralAudioEngine {
         chime.frequency.exponentialRampToValueAtTime(660, now + 0.42);
         cg.gain.setValueAtTime(0.16, now + 0.04);
         cg.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-        chime.connect(cg).connect(ctx.destination);
+        chime.connect(cg).connect(out);
         chime.start(now + 0.04);
         chime.stop(now + 0.46);
       }
@@ -90,7 +103,7 @@ class ProceduralAudioEngine {
       osc.frequency.setValueAtTime(660, now);
       gain.gain.setValueAtTime(0.08, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      osc.connect(gain).connect(ctx.destination);
+      osc.connect(gain).connect(out);
       osc.start(now);
       osc.stop(now + 0.13);
       return;
@@ -104,7 +117,7 @@ class ProceduralAudioEngine {
         osc.frequency.setValueAtTime(freq, now + i * 0.08);
         gain.gain.setValueAtTime(0.12, now + i * 0.08);
         gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.32);
-        osc.connect(gain).connect(ctx.destination);
+        osc.connect(gain).connect(out);
         osc.start(now + i * 0.08);
         osc.stop(now + i * 0.08 + 0.34);
       });
