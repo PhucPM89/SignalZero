@@ -428,7 +428,7 @@ export const ArenaCanvas: React.FC<Props> = ({
     }
 
     // 4b-3D. TRUE 60FPS GPU WEBGL2 GLSL 3D RAYTRACED ACOUSTIC-PDE ECHOLOCATION VIEW ([V])!
-    if (view3D && ((state.phase === "playing" && !xray && p0.alive) || (isKillcam && viewMode === "player"))) {
+    if (view3D && (((state.phase === "playing" || state.phase === "countdown") && !xray && p0.alive) || (isKillcam && viewMode === "player"))) {
       const fov = 1.24;
       const horizonY = ARENA_HEIGHT * 0.5;
 
@@ -607,15 +607,32 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.lineTo(cx, cy + 16);
       ctx.stroke();
 
-      // Mode badge
-      ctx.fillStyle = "rgba(5, 6, 8, 0.75)";
-      ctx.fillRect(ARENA_WIDTH / 2 - 140, ARENA_HEIGHT - 36, 280, 22);
-      ctx.strokeStyle = "rgba(185, 255, 44, 0.45)";
-      ctx.strokeRect(ARENA_WIDTH / 2 - 140, ARENA_HEIGHT - 36, 280, 22);
+      // Mode badge (auto-sized pill so long Tenet/Killcam strings never clip!)
       ctx.font = "800 9.5px 'JetBrains Mono', monospace";
-      ctx.fillStyle = "#B9FF2C";
+      const badgeText = isKillcam
+        ? "3D GPU BULLET-TIME KILLCAM (0.42x SLOW-MO)"
+        : timeFrozen
+        ? "TENET TIME-CRYSTAL FREEZE · WALK THROUGH 3D WAVES · [T] RESUME"
+        : "GPU WEBGL2 VOLUMETRIC PDE 3D · [T] FREEZE · [X] BOOM · [V] 2D";
+      const bw = Math.max(280, ctx.measureText(badgeText).width + 26);
+      ctx.fillStyle = "rgba(5, 6, 8, 0.78)";
+      ctx.fillRect(ARENA_WIDTH / 2 - bw / 2, ARENA_HEIGHT - 60, bw, 22);
+      ctx.strokeStyle = timeFrozen ? "rgba(56, 189, 248, 0.65)" : "rgba(185, 255, 44, 0.45)";
+      ctx.strokeRect(ARENA_WIDTH / 2 - bw / 2, ARENA_HEIGHT - 60, bw, 22);
+      ctx.fillStyle = timeFrozen ? "#7DD3FC" : "#B9FF2C";
       ctx.textAlign = "center";
-      ctx.fillText(isKillcam ? "🎬 3D GPU BULLET-TIME KILLCAM (0.42× SLOW-MO)" : timeFrozen ? "❄️ TENET TIME-CRYSTAL FREEZE · WALK THROUGH 3D WAVES · [T] RESUME" : "GPU WEBGL2 VOLUMETRIC PDE 3D · [T] FREEZE · [V] 2D", ARENA_WIDTH / 2, ARENA_HEIGHT - 21);
+      ctx.fillText(badgeText, ARENA_WIDTH / 2, ARENA_HEIGHT - 45);
+
+      if (state.phase === "countdown") {
+        ctx.fillStyle = "rgba(6, 6, 8, 0.42)";
+        ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+        ctx.font = "900 76px 'JetBrains Mono', monospace";
+        ctx.fillStyle = "#B9FF2C";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const n = Math.max(1, Math.ceil(state.phaseTimerSec));
+        ctx.fillText(`0${n}`, ARENA_WIDTH / 2, ARENA_HEIGHT / 2);
+      }
       ctx.restore();
 
       ctx.restore();

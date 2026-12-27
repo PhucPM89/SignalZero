@@ -97,6 +97,7 @@ export default function App() {
   };
   const [micLevel, setMicLevel] = useState<number>(0);
   const voiceCooldownRef = useRef<number>(0);
+  const lastOverdriveMsRef = useRef<number>(0);
 
   const stateRef = useRef<MatchState>(createMatchState("nexus-grid", "1p-ai", "ALPHA", "GHOST-AI", "attract"));
   const [renderState, setRenderState] = useState<MatchState>(() => ({ ...stateRef.current }));
@@ -205,6 +206,35 @@ export default function App() {
         if (st.phase === "playing") {
           setTrmTriggerSeq((n) => n + 1);
           soundEngine.play({ kind: "win" });
+        }
+      } else if (code === "KeyX") {
+        // [X] GOLDEN SONIC OVERDRIVE SHOCKWAVE (8s cooldown): shatters nearest glass panel + erupts massive 2D/3D PDE shockwave!
+        const st = stateRef.current;
+        const nowMs = performance.now();
+        if (st.phase === "playing" && st.operators[0].alive && nowMs - lastOverdriveMsRef.current >= 8000) {
+          lastOverdriveMsRef.current = nowMs;
+          const p0s = st.operators[0];
+          const ar = ARENAS.find((a) => a.id === st.arenaId) || ARENAS[0];
+          ar.walls.forEach((w, idx) => {
+            if (w.pierceable && !st.shatteredWallIndices.includes(idx)) {
+              const dist = Math.hypot(w.x + w.w / 2 - p0s.x, w.y + w.h / 2 - p0s.y);
+              if (dist < 320) st.shatteredWallIndices.push(idx);
+            }
+          });
+          st.ripples.push({
+            id: st.nextEntityId++,
+            owner: 0,
+            x: p0s.x,
+            y: p0s.y,
+            age: 0,
+            maxAge: 1.8,
+            maxRadius: 460,
+            isDecoy: false,
+            isShot: true,
+            isVoice: true,
+          });
+          st.shakePower = Math.max(st.shakePower, 14);
+          soundEngine.play({ kind: "wallbang" });
         }
       } else if (code === "KeyT") {
         setTimeFrozen((v) => !v);
@@ -913,7 +943,7 @@ export default function App() {
             </span>
           </div>
           <div className="hidden md:flex px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/10 items-center gap-2 text-white/50">
-            <span>[V] 3D GPU | [T] Time-Freeze | [R] TRM | [Q] Prism | [F] Sonar | [B] Blackout</span>
+            <span>[V] 3D GPU | [X] Sonic Boom | [T] Freeze | [R] TRM | [Q] Prism | [F] Ping</span>
           </div>
         </div>
       )}
