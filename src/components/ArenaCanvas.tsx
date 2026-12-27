@@ -21,11 +21,13 @@ import {
   triggerTimeReversalPlayback,
   type TimeReversalState,
 } from "../engine/timeReversal";
+import { castAcoustic3DFrame } from "../engine/raycaster3d";
 
 interface Props {
   state: MatchState;
   viewMode: "player" | "xray";
   blackout?: boolean;
+  view3D?: boolean;
   prisms?: AcousticPrism[];
   trmTriggerSeq?: number;
   onMouseAim?: (arenaX: number, arenaY: number) => void;
@@ -38,6 +40,7 @@ export const ArenaCanvas: React.FC<Props> = ({
   state,
   viewMode,
   blackout = false,
+  view3D = false,
   prisms = [],
   trmTriggerSeq = 0,
   onMouseAim,
@@ -413,6 +416,165 @@ export const ArenaCanvas: React.FC<Props> = ({
         ctx.drawImage(wState.offscreen, 0, 0, ARENA_WIDTH, ARENA_HEIGHT);
         ctx.restore();
       }
+    }
+
+    // 4b-3D. TRUE 60FPS FIRST-PERSON 3D DAREDEVIL ACOUSTIC-PDE ECHOLOCATION VIEW ([V])!
+    if (view3D && !xray && state.phase === "playing" && p0.alive) {
+      const numCols = 200;
+      const fov = 1.24;
+      const cols = castAcoustic3DFrame(arena, p0.x, p0.y, p0.angle, wState.field, wState.trm, numCols, fov);
+      const colW = ARENA_WIDTH / numCols;
+      const horizonY = ARENA_HEIGHT * 0.5;
+
+      // Pitch-black ceiling & perspective acoustic floor
+      const ceilGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+      ceilGrad.addColorStop(0, "#020305");
+      ceilGrad.addColorStop(1, "#07090E");
+      ctx.fillStyle = ceilGrad;
+      ctx.fillRect(0, 0, ARENA_WIDTH, horizonY);
+
+      const floorGrad = ctx.createLinearGradient(0, horizonY, 0, ARENA_HEIGHT);
+      floorGrad.addColorStop(0, "#07090E");
+      floorGrad.addColorStop(1, "#0E1218");
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(0, horizonY, ARENA_WIDTH, ARENA_HEIGHT - horizonY);
+
+      // Perspective sonar floor scanlines
+      ctx.strokeStyle = "rgba(185, 255, 44, 0.06)";
+      ctx.lineWidth = 1;
+      for (let r = 1; r <= 7; r++) {
+        const fy = horizonY + Math.pow(r / 7, 1.8) * (ARENA_HEIGHT - horizonY);
+        ctx.beginPath();
+        ctx.moveTo(0, fy);
+        ctx.lineTo(ARENA_WIDTH, fy);
+        ctx.stroke();
+      }
+
+      // Render 200 3D perspective wall columns LIT SOLELY BY LIVE 2D PDE ACOUSTIC WAVES!
+      for (let i = 0; i < numCols; i++) {
+        const c = cols[i];
+        const wallH = Math.min(ARENA_HEIGHT * 0.86, (ARENA_HEIGHT * 68) / Math.max(24, c.perpDist));
+        const top = horizonY - wallH * 0.5;
+        const x = i * colW;
+        const depthFade = Math.max(0.16, Math.min(1, 1 - c.perpDist / 960));
+        const sideShade = c.sideNormal === "y" ? 0.72 : 1.0;
+        // Architectural concrete rib seam texture along wall face (gives immediate 3D depth perception!)
+        const seam = Math.abs(((c.hitX + c.hitY) % 36) - 18) < 2.2 ? 0.45 : 1.0;
+
+        const amb = blackout ? 6 : Math.round(24 * depthFade * sideShade);
+        const p1Glow = Math.min(0.75, Math.pow(c.p1Wave * 0.75, 1.15)) * depthFade;
+        const p2Glow = Math.min(0.85, Math.pow(c.p2Wave * 0.85, 1.1)) * depthFade;
+        const goldGlow = Math.min(0.9, Math.pow(c.interWave * 3.0, 1.15)) * depthFade;
+        const trmGlow = Math.min(0.9, Math.pow(c.trmWave * 1.1, 1.05)) * depthFade;
+
+        let rr = amb + p1Glow * 125 + p2Glow * 230 + goldGlow * 245 + trmGlow * 45;
+        let gg = amb + p1Glow * 195 + p2Glow * 34 + goldGlow * 205 + trmGlow * 215;
+        let bb = amb + p1Glow * 38 + p2Glow * 88 + goldGlow * 45 + trmGlow * 245;
+
+        if (c.isGlass) {
+          // Frosted translucent acoustic glass panel with diagonal specular feel
+          ctx.fillStyle = `rgba(${Math.min(220, Math.round(rr + 28))},${Math.min(240, Math.round(gg + 88))},${Math.min(255, Math.round(bb + 115))}, ${seam < 0.6 ? 0.52 : 0.28})`;
+          ctx.fillRect(x, top, colW + 0.8, wallH);
+        } else {
+          const wallGrad = ctx.createLinearGradient(0, top, 0, top + wallH);
+          const r1 = Math.min(255, Math.round(rr * sideShade * seam));
+          const g1 = Math.min(255, Math.round(gg * sideShade * seam));
+          const b1 = Math.min(255, Math.round(bb * sideShade * seam));
+          wallGrad.addColorStop(0, `rgb(${Math.round(r1 * 0.35)},${Math.round(g1 * 0.35)},${Math.round(b1 * 0.35)})`);
+          wallGrad.addColorStop(0.5, `rgb(${r1},${g1},${b1})`);
+          wallGrad.addColorStop(1, `rgb(${Math.round(r1 * 0.3)},${Math.round(g1 * 0.3)},${Math.round(b1 * 0.3)})`);
+          ctx.fillStyle = wallGrad;
+          ctx.fillRect(x, top, colW + 0.8, wallH);
+        }
+
+        // Crisp top/bottom architectural sonar wireframe edge when wave illuminates the wall!
+        const waveTotal = p1Glow + p2Glow + goldGlow + trmGlow;
+        if (waveTotal > 0.04 || c.isGlass) {
+          ctx.fillStyle =
+            trmGlow > 0.16
+              ? "#38BDF8"
+              : goldGlow > 0.16
+              ? "#FACC15"
+              : p2Glow > p1Glow
+              ? "#FF2A5F"
+              : c.isGlass
+              ? "#BAE6FD"
+              : "#B9FF2C";
+          ctx.fillRect(x, top, colW + 0.8, 2.2);
+          ctx.fillRect(x, top + wallH - 2.2, colW + 0.8, 2.2);
+        }
+      }
+
+      // Project 3D Opponent Billboard (visible if inside FOV & unoccluded OR lit by echo/TRM!)
+      if (p1.alive) {
+        const dx = p1.x - p0.x;
+        const dy = p1.y - p0.y;
+        const dist = Math.hypot(dx, dy);
+        let relAng = Math.atan2(dy, dx) - p0.angle;
+        while (relAng > Math.PI) relAng -= Math.PI * 2;
+        while (relAng < -Math.PI) relAng += Math.PI * 2;
+        if (Math.abs(relAng) < fov * 0.55 && dist > 12) {
+          const sx = (0.5 + relAng / fov) * ARENA_WIDTH;
+          const colIdx = Math.max(0, Math.min(numCols - 1, Math.floor((sx / ARENA_WIDTH) * numCols)));
+          const unoccluded = dist < cols[colIdx].dist + 18;
+          const hasEchoReveal =
+            unoccluded ||
+            Boolean(trmStep.active && trmStep.focusPeak) ||
+            (state.echoPings || []).some((ep) => ep.revealedFor === 0);
+
+          if (hasEchoReveal) {
+            const perp = Math.max(18, dist * Math.cos(relAng));
+            const h = Math.min(ARENA_HEIGHT * 0.72, (ARENA_HEIGHT * 52) / perp);
+            const w = h * 0.44;
+            ctx.save();
+            ctx.globalAlpha = unoccluded ? 0.95 : 0.45;
+            ctx.fillStyle = "#FF2A5F";
+            ctx.shadowBlur = 18;
+            ctx.shadowColor = "#FF2A5F";
+            ctx.fillRect(sx - w * 0.5, horizonY - h * 0.45, w, h * 0.9);
+            // Glowing thermal visor
+            ctx.fillStyle = "#FFFFFF";
+            ctx.fillRect(sx - w * 0.32, horizonY - h * 0.3, w * 0.64, h * 0.08);
+            ctx.shadowBlur = 0;
+            ctx.font = "800 10px 'JetBrains Mono', monospace";
+            ctx.fillStyle = "#FDA4AF";
+            ctx.textAlign = "center";
+            ctx.fillText(unoccluded ? `${p1.name} · ${Math.round(dist)}m` : "ACOUSTIC ECHO SILHOUETTE", sx, horizonY - h * 0.54);
+            ctx.restore();
+          }
+        }
+      }
+
+      // 3D First-Person Tactical Railgun Reticle + Acoustic Bearing HUD
+      ctx.save();
+      ctx.strokeStyle = "#B9FF2C";
+      ctx.lineWidth = 1.6;
+      const cx = ARENA_WIDTH / 2;
+      const cy = horizonY;
+      ctx.beginPath();
+      ctx.moveTo(cx - 16, cy);
+      ctx.lineTo(cx - 6, cy);
+      ctx.moveTo(cx + 6, cy);
+      ctx.lineTo(cx + 16, cy);
+      ctx.moveTo(cx, cy - 16);
+      ctx.lineTo(cx, cy - 6);
+      ctx.moveTo(cx, cy + 6);
+      ctx.lineTo(cx, cy + 16);
+      ctx.stroke();
+
+      // Mode badge
+      ctx.fillStyle = "rgba(5, 6, 8, 0.75)";
+      ctx.fillRect(ARENA_WIDTH / 2 - 140, ARENA_HEIGHT - 36, 280, 22);
+      ctx.strokeStyle = "rgba(185, 255, 44, 0.45)";
+      ctx.strokeRect(ARENA_WIDTH / 2 - 140, ARENA_HEIGHT - 36, 280, 22);
+      ctx.font = "800 9.5px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "#B9FF2C";
+      ctx.textAlign = "center";
+      ctx.fillText("3D DAREDEVIL PDE ECHOLOCATION · [V] 2D", ARENA_WIDTH / 2, ARENA_HEIGHT - 21);
+      ctx.restore();
+
+      ctx.restore();
+      return;
     }
 
     // 4b-PRISM. Deployable [Q] TDOA Acoustic Prisms — sample enemy PDE channel gradient around blind corners!
@@ -823,7 +985,7 @@ export const ArenaCanvas: React.FC<Props> = ({
     }
 
     ctx.restore();
-  }, [state, viewMode, blackout, prisms, trmTriggerSeq, compact]);
+  }, [state, viewMode, blackout, view3D, prisms, trmTriggerSeq, compact]);
 
   const toArenaCoords = (e: React.MouseEvent<HTMLCanvasElement>): [number, number] => {
     const rect = e.currentTarget.getBoundingClientRect();

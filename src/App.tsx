@@ -78,6 +78,7 @@ export default function App() {
   const [blackoutMode, setBlackoutMode] = useState<boolean>(false);
   const [prisms, setPrisms] = useState<AcousticPrism[]>([]);
   const [trmTriggerSeq, setTrmTriggerSeq] = useState<number>(0);
+  const [fps3DMode, setFps3DMode] = useState<boolean>(false);
   const [micLevel, setMicLevel] = useState<number>(0);
   const voiceCooldownRef = useRef<number>(0);
 
@@ -188,6 +189,8 @@ export default function App() {
           setTrmTriggerSeq((n) => n + 1);
           soundEngine.play({ kind: "win" });
         }
+      } else if (code === "KeyV") {
+        setFps3DMode((v) => !v);
       } else if (code === "KeyB") {
         setBlackoutMode((v) => !v);
       } else if (code === "KeyE") {
@@ -709,6 +712,7 @@ export default function App() {
             state={renderState}
             viewMode="player"
             blackout={blackoutMode}
+            view3D={fps3DMode}
             prisms={prisms}
             trmTriggerSeq={trmTriggerSeq}
             onMouseAim={(x, y) => {
@@ -760,16 +764,27 @@ export default function App() {
       </div>
 
       {/* FLOATING TOP-RIGHT GHOST ICON CONTROLS */}
-      <div className="fixed top-4 right-5 z-20 flex items-center gap-1.5">
+      <div className="fixed top-4 right-4 z-20 flex items-center gap-1">
         {renderState.phase !== "attract" && (
           <button
             onClick={resetToAttract}
             className="px-2.5 py-1.5 rounded-full bg-black/65 backdrop-blur-md border border-white/15 hover:border-white/40 text-white/80 hover:text-white text-[10.5px] font-mono font-bold transition"
             title="Exit match to menu (ESC)"
           >
-            Menu [ESC]
+            ESC
           </button>
         )}
+        <button
+          onClick={() => setFps3DMode((v) => !v)}
+          className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-mono font-bold border inline-flex items-center gap-1.5 backdrop-blur-md transition ${
+            fps3DMode
+              ? "bg-[#38BDF8] border-[#38BDF8] text-[#050608]"
+              : "bg-black/60 border-white/10 text-white/75 hover:text-white hover:border-white/30"
+          }`}
+          title="Toggle 60fps 3D First-Person Daredevil Acoustic-PDE View (V)"
+        >
+          {fps3DMode ? "3D ON" : "3D [V]"}
+        </button>
         <button
           onClick={handleToggleMic}
           className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-mono font-bold border inline-flex items-center gap-1.5 backdrop-blur-md transition ${
@@ -859,7 +874,7 @@ export default function App() {
             </span>
           </div>
           <div className="hidden md:flex px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/10 items-center gap-2 text-white/50">
-            <span>[R] Time-Reversal Mirror | [Q] TDOA Prism | [F] PDE Sonar | [B] Blackout</span>
+            <span>[V] 3D FPS Sonar | [R] Time-Reversal | [Q] Prism | [F] PDE Ping | [B] Blackout</span>
           </div>
         </div>
       )}

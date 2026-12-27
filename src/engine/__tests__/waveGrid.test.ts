@@ -14,6 +14,7 @@ import {
   stepTimeReversalMirror,
   triggerTimeReversalPlayback,
 } from "../timeReversal";
+import { castAcoustic3DFrame } from "../raycaster3d";
 
 describe("SIGNAL ZERO v6 — 2D PDE Acoustic Wave-Equation Physics Verification", () => {
   it("CFL-stable 2D wave solver stays bounded with zero NaN across 400 steps", () => {
@@ -143,5 +144,21 @@ describe("SIGNAL ZERO v6 — 2D PDE Acoustic Wave-Equation Physics Verification"
     expect(peakFocus!.energy).toBeGreaterThan(0.15);
     // Physical time-reversed focus converges inside the right half near the true emission region!
     expect(peakFocus!.x).toBeGreaterThan(450);
+  });
+
+  it("3D First-Person Daredevil Acoustic Raycaster illuminates 3D wall columns directly from live 2D PDE waves", () => {
+    const arena = getArenaById("nexus-grid");
+    const field = createAcousticWaveField(arena);
+    // Emit loud P1 sonar pulse right in front of central bunker (x=470), camera at (340, 300) facing east
+    injectAcousticImpulse(field, 445, 300, 3.8, 0, 3.0);
+    for (let i = 0; i < 8; i++) stepAcousticWaveField(field, 2);
+
+    const cols = castAcoustic3DFrame(arena, 340, 300, 0, field, null, 90, 1.2);
+    expect(cols.length).toBe(90);
+    const centerCol = cols[45];
+    expect(centerCol.perpDist).toBeGreaterThan(20);
+    expect(centerCol.perpDist).toBeLessThan(350);
+    expect(centerCol.p1Wave).toBeGreaterThan(0.08);
+    expect(Number.isFinite(centerCol.hitX)).toBe(true);
   });
 });
