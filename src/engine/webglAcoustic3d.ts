@@ -37,6 +37,8 @@ uniform vec4 u_prism1;                   // x, y, active(0..1), 0
 uniform float u_fireFlash;               // 0..1 muzzle flash
 uniform float u_goldCharge;              // 0..1 constructive interference phase charge
 uniform float u_timeFrozen;              // 1.0 = TENET Acoustic Time-Crystal Freeze active!
+uniform vec4 u_beam0;                    // x1, y1, x2, y2 of live 3D player/enemy laser beam!
+uniform vec4 u_beam0Meta;                // active(0..1), owner(0=lime,1=red), wallbanged(0..1), alpha
 uniform sampler2D u_waveTex;             // R=P1 lime, G=P2 crimson, B=gold interference, A=TRM cyan
 
 vec4 sampleWave(vec2 wp) {
@@ -257,6 +259,18 @@ void main() {
       float freezeBoost = (u_timeFrozen > 0.5) ? 0.085 : 0.032;
       volGlow += waveToColor(mw) * zBand * freezeBoost * exp(-mt * 0.0022);
     }
+    // TRUE 3D VOLUMETRIC RAILGUN LASER BEAM SUSPENDED IN 3D SPACE!
+    if (u_beam0Meta.x > 0.5) {
+      vec2 ba = u_beam0.zw - u_beam0.xy;
+      float bLen2 = max(1.0, dot(ba, ba));
+      float proj = clamp(dot(mp.xy - u_beam0.xy, ba) / bLen2, 0.0, 1.0);
+      vec2 closest = u_beam0.xy + ba * proj;
+      float d3 = length(vec3(mp.xy - closest, mp.z - 42.0));
+      if (d3 < 18.0) {
+        vec3 bCol = (u_beam0Meta.z > 0.5) ? vec3(1.0, 0.85, 0.18) : (u_beam0Meta.y > 0.5 ? vec3(1.0, 0.18, 0.38) : vec3(0.75, 1.0, 0.22));
+        volGlow += bCol * exp(-d3 * 0.24) * 0.55 * u_beam0Meta.w;
+      }
+    }
   }
   col += volGlow;
 
@@ -364,7 +378,8 @@ export class WebGLAcoustic3DRenderer {
     const names = [
       "u_res", "u_arena", "u_camPos", "u_camAngle", "u_time", "u_blackout",
       "u_wallCount", "u_walls", "u_wallGlass", "u_enemy", "u_trmFocus",
-      "u_prism0", "u_prism1", "u_fireFlash", "u_goldCharge", "u_timeFrozen", "u_waveTex",
+      "u_prism0", "u_prism1", "u_fireFlash", "u_goldCharge", "u_timeFrozen",
+      "u_beam0", "u_beam0Meta", "u_waveTex",
     ];
     for (const n of names) this.loc[n] = gl.getUniformLocation(prog, n);
   }
@@ -386,6 +401,7 @@ export class WebGLAcoustic3DRenderer {
     fireFlash: number;
     goldCharge: number;
     timeFrozen?: boolean;
+    activeBeam?: { x1: number; y1: number; x2: number; y2: number; owner: 0 | 1; wallbanged: boolean; alpha: number } | null;
   }): boolean {
     const gl = this.gl;
     if (!gl || !this.prog || !this.waveTex) return false;
@@ -447,6 +463,15 @@ export class WebGLAcoustic3DRenderer {
     gl.uniform1f(this.loc.u_fireFlash, params.fireFlash);
     gl.uniform1f(this.loc.u_goldCharge, params.goldCharge);
     gl.uniform1f(this.loc.u_timeFrozen, params.timeFrozen ? 1.0 : 0.0);
+    const bm = params.activeBeam;
+    gl.uniform4f(this.loc.u_beam0, bm?.x1 ?? 0, bm?.y1 ?? 0, bm?.x2 ?? 0, bm?.y2 ?? 0);
+    gl.uniform4f(
+      this.loc.u_beam0Meta,
+      bm ? 1.0 : 0.0,
+      bm?.owner ?? 0,
+      bm?.wallbanged ? 1.0 : 0.0,
+      bm?.alpha ?? 0
+    );
     gl.uniform1i(this.loc.u_waveTex, 0);
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);

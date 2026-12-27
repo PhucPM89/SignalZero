@@ -464,6 +464,21 @@ export const ArenaCanvas: React.FC<Props> = ({
           fireFlash,
           goldCharge,
           timeFrozen,
+          activeBeam:
+            state.beams.length > 0
+              ? (() => {
+                  const lb = state.beams[state.beams.length - 1];
+                  return {
+                    x1: lb.x1,
+                    y1: lb.y1,
+                    x2: lb.x2,
+                    y2: lb.y2,
+                    owner: lb.owner,
+                    wallbanged: lb.wallbanged,
+                    alpha: Math.max(0, 1 - lb.age / lb.maxAge),
+                  };
+                })()
+              : null,
         });
 
       if (gpuRendered) {
