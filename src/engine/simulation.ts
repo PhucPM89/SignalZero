@@ -1,0 +1,648 @@
+import { getArenaById, isPointInMetalZone, type ArenaDef } from "./arena";
+import { computeGhostAIInput, createInitialAIMemory, type AgentMemory, type PlayerInput } from "./ai";
+import { castRayAgainstWalls, hasLineOfSight, isTargetVisibleInCone, resolveWallCollisions } from "./visibility";
+
+export type MatchMode = "1p-ai" | "2p-duel";
+export type MatchPhase = "attract" | "countdown" | "playing" | "killcam" | "match_over";
+
+export interface OperatorState {
+  id: 0 | 1;
+  name: string;
+  x: number;
+  y: number;
+  angle: number;
+  alive: boolean;
+  silent: boolean;
+  fireCooldown: number;
+  decoyCooldown: number;
+  stepTimer: number;
+  roundsWon: number;
+  score: number;
+  blindKills: number;
+  wallbangs: number;
+  decoysBaited: number;
+}
+
+export interface SonarRipple {
+  id: number;
+  owner: 0 | 1;
+  x: number;
+  y: number;
+  age: number;
+  maxAge: number;
+  maxRadius: number;
+  isDecoy: boolean;
+  isShot: boolean;
+}
+
+export interface DecoyOrb {
+  id: number;
+  owner: 0 | 1;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  maxAge: number;
+  pingTimer: number;
+}
+
+export interface BeamShot {
+  id: number;
+  owner: 0 | 1;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  age: number;
+  maxAge: number;
+  wallbanged: boolean;
+  hitTarget: boolean;
+}
+
+export interface CasterCallout {
+  id: number;
+  headline: string;
+  subline: string;
+  tone: "cyan" | "rose" | "amber" | "emerald";
+  age: number;
+  maxAge: number;
+}
+
+export interface KillcamFrame {
+  tick: number;
+  p0: { x: number; y: number; angle: number; alive: boolean; silent: boolean };
+  p1: { x: number; y: number; angle: number; alive: boolean; silent: boolean };
+  ripples: Array<{ x: number; y: number; owner: 0 | 1; r: number; alpha: number; isDecoy: boolean; isShot: boolean }>;
+  beams: Array<{ x1: number; y1: number; x2: number; y2: number; owner: 0 | 1; alpha: number; wallbanged: boolean }>;
+  decoys: Array<{ x: number; y: number; owner: 0 | 1 }>;
+}
+
+export interface AudioTrigger {
+  kind: "footstep" | "metal_step" | "decoy" | "shot" | "wallbang" | "kill" | "countdown" | "win";
+  intensity?: number;
+}
+
+export interface MatchState {
+  arenaId: string;
+  mode: MatchMode;
+  phase: MatchPhase;
+  tick: number;
+  roundNumber: number;
+  roundsToWin: number;
+  roundClockSec: number;
+  phaseTimerSec: number;
+  operators: [OperatorState, OperatorState];
+  ripples: SonarRipple[];
+  decoys: DecoyOrb[];
+  beams: BeamShot[];
+  callout: CasterCallout | null;
+  tensionScore: number; // 0..100 live crowd excitement ECG meter!
+  tensionHistory: number[];
+  winnerId: 0 | 1 | null;
+  roundWinnerId: 0 | 1 | null;
+  nextEntityId: number;
+  aiMemory: AgentMemory;
+  killcamBuffer: KillcamFrame[];
+  killcamPlaybackIdx: number;
+  killcamHeadline: string;
+  pendingAudio: AudioTrigger[];
+}
+
+export const PLAYER_RADIUS = 15;
+export const SPRINT_SPEED = 225; // px/s
+export const SILENT_SPEED = 112; // px/s
+export const FIRE_COOLDOWN_SEC = 0.72;
+export const DECOY_COOLDOWN_SEC = 3.2;
+export const ROUND_TIME_LIMIT_SEC = 20.0;
+const MAX_KILLCAM_FRAMES = 240; // 4s @ 60Hz (played back at 0.4x = 10s slow-mo, capped to 3.6s booth tempo!)
+
+export function createMatchState(
+  arenaId = "nexus-grid",
+  mode: MatchMode = "1p-ai",
+  p1Name = "PLAYER 1",
+  p2Name?: string,
+  startPhase: MatchPhase = "countdown"
+): MatchState {
+  const arena = getArenaById(arenaId);
+  const s0 = arena.spawns[0];
+  const s1 = arena.spawns[1];
+
+  return {
+    arenaId: arena.id,
+    mode,
+    phase: startPhase,
+    tick: 0,
+    roundNumber: 1,
+    roundsToWin: 2, // Best of 3 (~45-60s booth runtime!)
+    roundClockSec: ROUND_TIME_LIMIT_SEC,
+    phaseTimerSec: startPhase === "countdown" ? 1.8 : 0,
+    operators: [
+      {
+        id: 0,
+        name: p1Name,
+        x: s0.x,
+        y: s0.y,
+        angle: s0.angle,
+        alive: true,
+        silent: false,
+        fireCooldown: 0,
+        decoyCooldown: 0,
+        stepTimer: 0,
+        roundsWon: 0,
+        score: 0,
+        blindKills: 0,
+        wallbangs: 0,
+        decoysBaited: 0,
+      },
+      {
+        id: 1,
+        name: p2Name || (mode === "1p-ai" ? "GHOST-AI" : "PLAYER 2"),
+        x: s1.x,
+        y: s1.y,
+        angle: s1.angle,
+        alive: true,
+        silent: false,
+        fireCooldown: 0,
+        decoyCooldown: 0,
+        stepTimer: 0,
+        roundsWon: 0,
+        score: 0,
+        blindKills: 0,
+        wallbangs: 0,
+        decoysBaited: 0,
+      },
+    ],
+    ripples: [],
+    decoys: [],
+    beams: [],
+    callout: null,
+    tensionScore: 18,
+    tensionHistory: new Array(48).fill(18),
+    winnerId: null,
+    roundWinnerId: null,
+    nextEntityId: 1,
+    aiMemory: createInitialAIMemory(arena),
+    killcamBuffer: [],
+    killcamPlaybackIdx: 0,
+    killcamHeadline: "",
+    pendingAudio: [],
+  };
+}
+
+function resetRoundInPlace(state: MatchState, arena: ArenaDef): void {
+  const swap = state.roundNumber % 2 === 0;
+  const sp0 = swap ? arena.spawns[1] : arena.spawns[0];
+  const sp1 = swap ? arena.spawns[0] : arena.spawns[1];
+
+  state.operators[0].x = sp0.x;
+  state.operators[0].y = sp0.y;
+  state.operators[0].angle = sp0.angle;
+  state.operators[0].alive = true;
+  state.operators[0].fireCooldown = 0.25;
+  state.operators[0].decoyCooldown = 0;
+  state.operators[0].stepTimer = 0;
+
+  state.operators[1].x = sp1.x;
+  state.operators[1].y = sp1.y;
+  state.operators[1].angle = sp1.angle;
+  state.operators[1].alive = true;
+  state.operators[1].fireCooldown = 0.25;
+  state.operators[1].decoyCooldown = 0;
+  state.operators[1].stepTimer = 0;
+
+  state.ripples = [];
+  state.decoys = [];
+  state.beams = [];
+  state.roundClockSec = ROUND_TIME_LIMIT_SEC;
+  state.roundWinnerId = null;
+  state.aiMemory = createInitialAIMemory(arena);
+  state.killcamBuffer = [];
+  state.killcamPlaybackIdx = 0;
+}
+
+function pushCallout(
+  state: MatchState,
+  headline: string,
+  subline: string,
+  tone: CasterCallout["tone"],
+  duration = 2.4
+): void {
+  state.callout = {
+    id: state.nextEntityId++,
+    headline,
+    subline,
+    tone,
+    age: 0,
+    maxAge: duration,
+  };
+}
+
+/** Check if ray from (ox, oy) at angle hits target circle of radius r before wallDist */
+function rayHitsCircle(
+  ox: number,
+  oy: number,
+  angle: number,
+  maxDist: number,
+  cx: number,
+  cy: number,
+  radius: number
+): number | null {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  const fx = ox - cx;
+  const fy = oy - cy;
+  const b = 2 * (fx * dx + fy * dy);
+  const c = fx * fx + fy * fy - radius * radius;
+  const disc = b * b - 4 * c;
+  if (disc < 0) return null;
+  const t = (-b - Math.sqrt(disc)) / 2;
+  if (t >= 0 && t <= maxDist) return t;
+  return null;
+}
+
+function captureKillcamFrame(state: MatchState): void {
+  const [p0, p1] = state.operators;
+  state.killcamBuffer.push({
+    tick: state.tick,
+    p0: { x: p0.x, y: p0.y, angle: p0.angle, alive: p0.alive, silent: p0.silent },
+    p1: { x: p1.x, y: p1.y, angle: p1.angle, alive: p1.alive, silent: p1.silent },
+    ripples: state.ripples.map((r) => ({
+      x: r.x,
+      y: r.y,
+      owner: r.owner,
+      r: (r.age / r.maxAge) * r.maxRadius,
+      alpha: Math.max(0, 1 - r.age / r.maxAge),
+      isDecoy: r.isDecoy,
+      isShot: r.isShot,
+    })),
+    beams: state.beams.map((b) => ({
+      x1: b.x1,
+      y1: b.y1,
+      x2: b.x2,
+      y2: b.y2,
+      owner: b.owner,
+      alpha: Math.max(0, 1 - b.age / b.maxAge),
+      wallbanged: b.wallbanged,
+    })),
+    decoys: state.decoys.map((d) => ({ x: d.x, y: d.y, owner: d.owner })),
+  });
+  if (state.killcamBuffer.length > MAX_KILLCAM_FRAMES) {
+    state.killcamBuffer.shift();
+  }
+}
+
+/**
+ * Pure 60Hz deterministic simulation step (mutates a shallow-cloned state or in-place).
+ * Zero Math.random() calls: identical inputs produce bit-identical replay & killcam frames!
+ */
+export function stepMatch(
+  state: MatchState,
+  input0: PlayerInput,
+  input1Override: PlayerInput | null,
+  dt = 1 / 60
+): MatchState {
+  const arena = getArenaById(state.arenaId);
+  state.tick += 1;
+  state.pendingAudio = [];
+
+  if (state.callout) {
+    state.callout.age += dt;
+    if (state.callout.age >= state.callout.maxAge) state.callout = null;
+  }
+
+  // Phase 1: Countdown
+  if (state.phase === "countdown") {
+    const prevSec = Math.ceil(state.phaseTimerSec);
+    state.phaseTimerSec -= dt;
+    const curSec = Math.ceil(state.phaseTimerSec);
+    if (curSec < prevSec && curSec >= 0) {
+      state.pendingAudio.push({ kind: "countdown" });
+    }
+    if (state.phaseTimerSec <= 0) {
+      state.phase = "playing";
+      pushCallout(state, `ROUND ${state.roundNumber} LIVE`, "Silence hides you. Sound betrays you.", "cyan", 1.8);
+    }
+    return state;
+  }
+
+  // Phase 2: Slow-Mo X-Ray Killcam Replay
+  if (state.phase === "killcam") {
+    state.phaseTimerSec -= dt;
+    // Play killcam at 0.42x slow-mo
+    state.killcamPlaybackIdx = Math.min(
+      Math.max(0, state.killcamBuffer.length - 1),
+      state.killcamPlaybackIdx + 0.42
+    );
+    if (state.phaseTimerSec <= 0) {
+      const p0Won = state.operators[0].roundsWon >= state.roundsToWin;
+      const p1Won = state.operators[1].roundsWon >= state.roundsToWin;
+      if (p0Won || p1Won) {
+        state.phase = "match_over";
+        state.winnerId = p0Won ? 0 : 1;
+        state.pendingAudio.push({ kind: "win" });
+      } else {
+        state.roundNumber += 1;
+        resetRoundInPlace(state, arena);
+        state.phase = "countdown";
+        state.phaseTimerSec = 1.6;
+      }
+    }
+    return state;
+  }
+
+  if (state.phase !== "playing") {
+    return state;
+  }
+
+  // Phase 3: Active Round Simulation
+  state.roundClockSec = Math.max(0, state.roundClockSec - dt);
+
+  const input1: PlayerInput =
+    state.mode === "1p-ai" && !input1Override
+      ? computeGhostAIInput(
+          arena,
+          state.operators[1],
+          state.operators[0],
+          state.ripples,
+          state.aiMemory,
+          dt,
+          state.roundNumber * 1.7
+        )
+      : input1Override || { moveX: 0, moveY: 0, aimAngle: state.operators[1].angle, silent: false, fire: false, decoy: false };
+
+  const inputs: [PlayerInput, PlayerInput] = [input0, input1];
+
+  // 1. Update Operator movement, footsteps & cooldowns
+  for (let i = 0; i < 2; i++) {
+    const op = state.operators[i];
+    const inp = inputs[i];
+    if (!op.alive) continue;
+
+    op.angle = inp.aimAngle;
+    op.silent = inp.silent;
+    op.fireCooldown = Math.max(0, op.fireCooldown - dt);
+    op.decoyCooldown = Math.max(0, op.decoyCooldown - dt);
+
+    const mag = Math.hypot(inp.moveX, inp.moveY);
+    if (mag > 0.05) {
+      const speed = inp.silent ? SILENT_SPEED : SPRINT_SPEED;
+      const nx = op.x + (inp.moveX / mag) * speed * dt;
+      const ny = op.y + (inp.moveY / mag) * speed * dt;
+      const resolved = resolveWallCollisions(arena, nx, ny, PLAYER_RADIUS);
+      op.x = resolved.x;
+      op.y = resolved.y;
+
+      // Sprint generates expanding Sonar Ripples (Metal Zones amplify by 1.6x!)
+      if (!inp.silent) {
+        op.stepTimer += dt;
+        const onMetal = isPointInMetalZone(arena, op.x, op.y);
+        const stepInterval = onMetal ? 0.24 : 0.34;
+        if (op.stepTimer >= stepInterval) {
+          op.stepTimer = 0;
+          state.ripples.push({
+            id: state.nextEntityId++,
+            owner: op.id,
+            x: op.x,
+            y: op.y,
+            age: 0,
+            maxAge: onMetal ? 1.55 : 1.15,
+            maxRadius: onMetal ? 260 : 175,
+            isDecoy: false,
+            isShot: false,
+          });
+          state.pendingAudio.push({ kind: onMetal ? "metal_step" : "footstep", intensity: onMetal ? 1 : 0.6 });
+        }
+      }
+    }
+
+    // 2. Deploy Decoy Pulse (launches hologram sound projector!)
+    if (inp.decoy && op.decoyCooldown <= 0) {
+      op.decoyCooldown = DECOY_COOLDOWN_SEC;
+      state.decoys.push({
+        id: state.nextEntityId++,
+        owner: op.id,
+        x: op.x + Math.cos(op.angle) * 20,
+        y: op.y + Math.sin(op.angle) * 20,
+        vx: Math.cos(op.angle) * 285,
+        vy: Math.sin(op.angle) * 285,
+        age: 0,
+        maxAge: 2.6,
+        pingTimer: 0.12,
+      });
+      state.pendingAudio.push({ kind: "decoy" });
+    }
+  }
+
+  // 3. Update Decoys (bounce off walls & emit deceptive footstep sonar!)
+  for (let dIdx = state.decoys.length - 1; dIdx >= 0; dIdx--) {
+    const dec = state.decoys[dIdx];
+    dec.age += dt;
+    if (dec.age >= dec.maxAge) {
+      state.decoys.splice(dIdx, 1);
+      continue;
+    }
+    const nextX = dec.x + dec.vx * dt;
+    const nextY = dec.y + dec.vy * dt;
+    const hitX = resolveWallCollisions(arena, nextX, dec.y, 7);
+    if (Math.abs(hitX.x - nextX) > 0.5) dec.vx = -dec.vx * 0.85;
+    else dec.x = nextX;
+
+    const hitY = resolveWallCollisions(arena, dec.x, nextY, 7);
+    if (Math.abs(hitY.y - nextY) > 0.5) dec.vy = -dec.vy * 0.85;
+    else dec.y = nextY;
+
+    dec.pingTimer -= dt;
+    if (dec.pingTimer <= 0) {
+      dec.pingTimer = 0.38;
+      state.ripples.push({
+        id: state.nextEntityId++,
+        owner: dec.owner,
+        x: dec.x,
+        y: dec.y,
+        age: 0,
+        maxAge: 1.25,
+        maxRadius: 195,
+        isDecoy: true,
+        isShot: false,
+      });
+    }
+  }
+
+  // 4. Process Rail-Ping Shots (pierces thin acoustic glass walls for WALLBANGS!)
+  for (let i = 0; i < 2; i++) {
+    const shooter = state.operators[i];
+    const target = state.operators[1 - i];
+    const inp = inputs[i];
+    if (!shooter.alive || !inp.fire || shooter.fireCooldown > 0) continue;
+
+    shooter.fireCooldown = FIRE_COOLDOWN_SEC;
+    // Solid wall stops shot; pierceable acoustic glass allows wallbangs!
+    const solidHit = castRayAgainstWalls(
+      shooter.x,
+      shooter.y,
+      shooter.angle,
+      arena.walls,
+      1100,
+      arena.width,
+      arena.height,
+      true
+    );
+    const visualHit = castRayAgainstWalls(
+      shooter.x,
+      shooter.y,
+      shooter.angle,
+      arena.walls,
+      1100,
+      arena.width,
+      arena.height,
+      false
+    );
+
+    const targetHitDist = target.alive
+      ? rayHitsCircle(shooter.x, shooter.y, shooter.angle, solidHit.dist, target.x, target.y, PLAYER_RADIUS + 4)
+      : null;
+
+    const endDist = targetHitDist !== null ? targetHitDist : solidHit.dist;
+    const wallbanged = visualHit.wall?.pierceable === true && endDist > visualHit.dist + 2;
+    const hitTarget = targetHitDist !== null;
+
+    state.beams.push({
+      id: state.nextEntityId++,
+      owner: shooter.id,
+      x1: shooter.x,
+      y1: shooter.y,
+      x2: shooter.x + Math.cos(shooter.angle) * endDist,
+      y2: shooter.y + Math.sin(shooter.angle) * endDist,
+      age: 0,
+      maxAge: 0.36,
+      wallbanged,
+      hitTarget,
+    });
+
+    // Firing creates a massive red/cyan sonar shockwave exposing shooter's location!
+    state.ripples.push({
+      id: state.nextEntityId++,
+      owner: shooter.id,
+      x: shooter.x,
+      y: shooter.y,
+      age: 0,
+      maxAge: 1.8,
+      maxRadius: 380,
+      isDecoy: false,
+      isShot: true,
+    });
+
+    // Check if shooter got BAITED into shooting an opponent's Decoy!
+    if (!hitTarget) {
+      const baitedDecoy = state.decoys.find(
+        (d) =>
+          d.owner !== shooter.id &&
+          rayHitsCircle(shooter.x, shooter.y, shooter.angle, endDist, d.x, d.y, 44) !== null
+      );
+      if (baitedDecoy) {
+        target.decoysBaited += 1;
+        target.score += 150;
+        pushCallout(
+          state,
+          "BAITED BY DECOY!",
+          `${shooter.name} shot ${target.name}'s holographic pulse! +150 STYLE`,
+          "amber",
+          2.2
+        );
+      }
+      state.pendingAudio.push({ kind: "shot" });
+    } else {
+      // KILL CONFIRMED! Determine hype classification for Crowd Broadcast!
+      const hadDirectVision = isTargetVisibleInCone(
+        arena,
+        shooter.x,
+        shooter.y,
+        shooter.angle,
+        target.x,
+        target.y
+      );
+      target.alive = false;
+      shooter.roundsWon += 1;
+
+      let headline = `${shooter.name} ELIMINATES ${target.name}`;
+      let points = 300;
+      if (wallbanged) {
+        shooter.wallbangs += 1;
+        points = 550;
+        headline = `ACOUSTIC WALLBANG!`;
+        state.pendingAudio.push({ kind: "wallbang" });
+      } else if (!hadDirectVision) {
+        shooter.blindKills += 1;
+        points = 500;
+        headline = `BLIND SONAR SNIPE!`;
+        state.pendingAudio.push({ kind: "kill" });
+      } else if (state.roundClockSec <= 4.0) {
+        points = 450;
+        headline = `${state.roundClockSec.toFixed(1)}s CLUTCH FINISH!`;
+        state.pendingAudio.push({ kind: "kill" });
+      } else {
+        state.pendingAudio.push({ kind: "kill" });
+      }
+
+      const speedBonus = Math.round(state.roundClockSec * 12);
+      shooter.score += points + speedBonus;
+      state.roundWinnerId = shooter.id;
+      state.killcamHeadline = `${headline} · ${shooter.name} (+${points + speedBonus})`;
+      pushCallout(state, headline, `${shooter.name} takes Round ${state.roundNumber} · Replaying X-Ray Killcam`, shooter.id === 0 ? "cyan" : "rose", 3.5);
+      captureKillcamFrame(state);
+
+      // Jump straight into 3.2-second Slow-Mo X-Ray Killcam Replay!
+      state.phase = "killcam";
+      state.phaseTimerSec = 3.2;
+      state.killcamPlaybackIdx = Math.max(0, state.killcamBuffer.length - 85);
+      return state;
+    }
+  }
+
+  // 5. Age & prune ripples & beams
+  for (let i = state.ripples.length - 1; i >= 0; i--) {
+    state.ripples[i].age += dt;
+    if (state.ripples[i].age >= state.ripples[i].maxAge) state.ripples.splice(i, 1);
+  }
+  for (let i = state.beams.length - 1; i >= 0; i--) {
+    state.beams[i].age += dt;
+    if (state.beams[i].age >= state.beams[i].maxAge) state.beams.splice(i, 1);
+  }
+
+  // 6. Compute live Crowd Tension ECG Score (proximity + LOS threat + active ripples + low clock)
+  const [p0, p1] = state.operators;
+  const dist = Math.hypot(p0.x - p1.x, p0.y - p1.y);
+  const proximity = Math.max(0, 1 - dist / 620);
+  const losFactor = hasLineOfSight(arena, p0.x, p0.y, p1.x, p1.y, false) ? 26 : 0;
+  const clockPressure = Math.max(0, 1 - state.roundClockSec / ROUND_TIME_LIMIT_SEC) * 24;
+  const rippleEnergy = Math.min(20, state.ripples.length * 5);
+  const targetTension = Math.min(100, Math.round(14 + proximity * 42 + losFactor + clockPressure + rippleEnergy));
+  state.tensionScore = Math.round(state.tensionScore * 0.88 + targetTension * 0.12);
+  if (state.tick % 4 === 0) {
+    state.tensionHistory.push(state.tensionScore);
+    if (state.tensionHistory.length > 48) state.tensionHistory.shift();
+  }
+
+  // Record frame to 60Hz Killcam Ring Buffer
+  captureKillcamFrame(state);
+
+  // 7. Time limit tie-breaker: closer to arena center wins sudden-death tiebreak!
+  if (state.roundClockSec <= 0) {
+    const cx = arena.width / 2;
+    const cy = arena.height / 2;
+    const d0 = Math.hypot(p0.x - cx, p0.y - cy);
+    const d1 = Math.hypot(p1.x - cx, p1.y - cy);
+    const winId: 0 | 1 = d0 <= d1 ? 0 : 1;
+    state.operators[winId].roundsWon += 1;
+    state.operators[winId].score += 200;
+    state.roundWinnerId = winId;
+    state.killcamHeadline = `TIME EXPIRED · ${state.operators[winId].name} HELD CENTER CONTROL`;
+    pushCallout(state, "CENTER CONTROL WIN!", `${state.operators[winId].name} wins tie-breaker`, winId === 0 ? "cyan" : "rose", 2.8);
+    state.phase = "killcam";
+    state.phaseTimerSec = 2.4;
+    state.killcamPlaybackIdx = Math.max(0, state.killcamBuffer.length - 65);
+  }
+
+  return state;
+}

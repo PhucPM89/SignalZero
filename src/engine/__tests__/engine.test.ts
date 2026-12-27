@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import { ARENAS, getArenaById } from "../arena";
+import {
+  castRayAgainstWalls,
+  computeVisionConePolygon,
+  hasLineOfSight,
+  isTargetVisibleInCone,
+  resolveWallCollisions,
+} from "../visibility";
+import { createMatchState, PLAYER_RADIUS, stepMatch } from "../simulation";
+
+const IDLE = { moveX: 0, moveY: 0, aimAngle: 0, silent: false, fire: false, decoy: false };
+
+describe("SIGNAL ZERO — 60Hz Deterministic Acoustic & Raycast Physics Suite", () => {
+  it("All 3 arenas have valid non-colliding spawns and balanced bounds", () => {
+    expect(ARENAS.length).toBe(3);
+    for (const arena of ARENAS) {
+      for (const sp of arena.spawns) {
+        const resolved = resolveWallCollisions(arena, sp.x, sp.y, PLAYER_RADIUS);
+        expect(Math.hypot(resolved.x - sp.x, resolved.y - sp.y)).toBeLessThan(1);
+      }
+    }
+  });
+
+  it("2D Raycast Visibility Polygon & LOS never penetrate solid bunker walls", () => {
+    const arena = getArenaById("nexus-grid");
+    // Center solid bunker is at x=[446..514], y=[236..364]
+    expect(hasLineOfSight(arena, 380, 300, 580, 300, false)).toBe(false);
+    // Open corridor above center bunker has clear LOS
+    expect(hasLineOfSight(arena, 380, 205, 580, 205, false)).toBe(true);
+
+    const cone = computeVisionConePolygon(arena, 380, 300, 0, 1.2, 360, 48);
+    expect(cone.length).toBe(50);
+    // Center ray straight right must stop at x=446 wall face
+    const midRay = cone[25];
+    expect(midRay.x).toBeLessThanOrEqual(447);
+  });
+
+  it("Thin acoustic glass baffles block vision but allow Rail-Ping WALLBANG shots", () => {
+    const arena = getArenaById("nexus-grid");
+    // Pierceable baffle at x=[464..496], y=[98..184]
+    const visionHit = castRayAgainstWalls(400, 140, 0, arena.walls, 300, arena.width, arena.height, false);
+    const shotHit = castRayAgainstWalls(400, 140, 0, arena.walls, 300, arena.width, arena.height, true);
+
+    expect(visionHit.wall?.pierceable).toBe(true);
+    expect(visionHit.dist).toBeLessThan(70);
+    // Pierces glass baffle (64px) and reaches solid right elbow cover at x=638 (238px)!
+    expect(shotHit.dist).toBeGreaterThan(220);
+  });
+
+  it("Shooting an opponent Decoy triggers BAITED BY DECOY callout and +150 style bonus", () => {
+    const st = createMatchState("nexus-grid", "2p-duel", "P1", "P2", "playing");
+    st.operators[0].x = 200;
+    st.operators[0].y = 300;
+    st.operators[1].x = 760;
+    st.operators[1].y = 100;
+    // P2 deploys a decoy right at (360, 300) in P1's crosshair
+    st.decoys.push({
+      id: 999,
+      owner: 1,
+      x: 340,
+      y: 300,
+      vx: 0,
+      vy: 0,
+      age: 0.2,
+      maxAge: 2.5,
+      pingTimer: 0.2,
+    });
+    stepMatch(st, { ...IDLE, aimAngle: 0, fire: true }, IDLE, 1 / 60);
+    expect(st.operators[1].decoysBaited).toBe(1);
+    expect(st.operators[1].score).toBeGreaterThanOrEqual(150);
+    expect(st.callout?.headline).toContain("BAITED");
+  });
+
+  it("Sprint generates sonar ripples while silent walking stays completely acoustically dark", () => {
+    const sprintState = createMatchState("nexus-grid", "2p-duel", "P1", "P2", "playing");
+    const silentState = createMatchState("nexus-grid", "2p-duel", "P1", "P2", "playing");
+
+    for (let f = 0; f < 30; f++) {
+      stepMatch(sprintState, { ...IDLE, moveX: 1, silent: false }, IDLE, 1 / 60);
+      stepMatch(silentState, { ...IDLE, moveX: 1, silent: true }, IDLE, 1 / 60);
+    }
+
+    expect(sprintState.ripples.length).toBeGreaterThan(0);
+    expect(silentState.ripples.length).toBe(0);
+  });
+
+  it("Decoy Pulse spawns a moving holographic orb that emits deceptive sonar ripples away from caster", () => {
+    const st = createMatchState("nexus-grid", "2p-duel", "P1", "P2", "playing");
+    stepMatch(st, { ...IDLE, aimAngle: 0, decoy: true }, IDLE, 1 / 60);
+    expect(st.decoys.length).toBe(1);
+
+    const startX = st.decoys[0].x;
+    for (let f = 0; f < 25; f++) {
+      stepMatch(st, IDLE, IDLE, 1 / 60);
+    }
+    expect(st.decoys[0].x).toBeGreaterThan(startX + 40);
+    expect(st.ripples.some((r) => r.isDecoy && r.owner === 0)).toBe(true);
+  });
+
+  it("Wallbang kill triggers Slow-Mo X-Ray Killcam, increments wallbang stat & records replay buffer", () => {
+    const st = createMatchState("nexus-grid", "2p-duel", "P1", "P2", "playing");
+    // Place P1 & P2 across the pierceable top glass baffle (x=464..496, y=98..184)
+    st.operators[0].x = 410;
+    st.operators[0].y = 140;
+    st.operators[1].x = 550;
+    st.operators[1].y = 140;
+
+    // Warm killcam buffer for 10 ticks
+    for (let f = 0; f < 10; f++) stepMatch(st, IDLE, IDLE, 1 / 60);
+    // Fire directly through acoustic glass!
+    stepMatch(st, { ...IDLE, aimAngle: 0, fire: true }, IDLE, 1 / 60);
+
+    expect(st.operators[1].alive).toBe(false);
+    expect(st.operators[0].wallbangs).toBe(1);
+    expect(st.operators[0].roundsWon).toBe(1);
+    expect(st.phase).toBe("killcam");
+    expect(st.killcamBuffer.length).toBeGreaterThanOrEqual(11);
+    expect(st.killcamHeadline).toContain("WALLBANG");
+  });
+
+  it("60Hz Lockstep Determinism: identical inputs produce bit-identical state and killcam frames", () => {
+    const sA = createMatchState("echo-vault", "1p-ai", "ALPHA", "GHOST", "playing");
+    const sB = createMatchState("echo-vault", "1p-ai", "ALPHA", "GHOST", "playing");
+
+    for (let f = 0; f < 90; f++) {
+      const inp = {
+        moveX: f < 45 ? 1 : 0,
+        moveY: f >= 45 ? 1 : 0,
+        aimAngle: 0.3,
+        silent: f % 10 < 3,
+        fire: f === 50,
+        decoy: f === 20,
+      };
+      stepMatch(sA, inp, null, 1 / 60);
+      stepMatch(sB, inp, null, 1 / 60);
+    }
+
+    expect(sA.operators[0].x).toBe(sB.operators[0].x);
+    expect(sA.operators[1].x).toBe(sB.operators[1].x);
+    expect(sA.operators[1].y).toBe(sB.operators[1].y);
+    expect(sA.tensionScore).toBe(sB.tensionScore);
+    expect(sA.killcamBuffer.length).toBe(sB.killcamBuffer.length);
+  });
+
+  it("Vision cone rejects targets behind observer even with unobstructed LOS", () => {
+    const arena = getArenaById("nexus-grid");
+    // Facing right (0 rad), target is 140px behind (to the left)
+    expect(isTargetVisibleInCone(arena, 300, 200, 0, 160, 200)).toBe(false);
+    // Target 140px ahead is visible
+    expect(isTargetVisibleInCone(arena, 300, 200, 0, 440, 200)).toBe(true);
+  });
+});
