@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { ARENA_HEIGHT, ARENA_WIDTH, getArenaById } from "../engine/arena";
 import type { KillcamFrame, MatchState } from "../engine/simulation";
-import { computeVisionConePolygon, isTargetVisibleInCone } from "../engine/visibility";
+import { castRayAgainstWalls, computeVisionConePolygon, isTargetVisibleInCone } from "../engine/visibility";
 
 interface Props {
   state: MatchState;
@@ -40,60 +40,96 @@ export const ArenaCanvas: React.FC<Props> = ({
       ? state.killcamBuffer[Math.min(state.killcamBuffer.length - 1, Math.floor(state.killcamPlaybackIdx))]
       : null;
 
-    // In Killcam OR Broadcast X-Ray view -> FULL GOD-VIEW X-RAY!
     const xray = viewMode === "xray" || isKillcam || state.phase === "attract";
 
     ctx.save();
-    // Deterministic Camera Screen Shake on shots, wallbangs & kills!
     if (state.shakePower > 0.25 && !isKillcam) {
-      const sx = Math.sin(state.tick * 1.9) * state.shakePower;
-      const sy = Math.cos(state.tick * 2.3) * state.shakePower;
-      ctx.translate(sx, sy);
+      ctx.translate(Math.sin(state.tick * 1.9) * state.shakePower, Math.cos(state.tick * 2.3) * state.shakePower);
     }
 
-    // 1. Dark Cyber Grid Background
-    ctx.fillStyle = xray ? "#070c18" : "#04070e";
+    // 1. Matte Architectural Concrete Floor (Pure Industrial Carbon — ZERO Generic Dark-Navy!)
+    ctx.fillStyle = xray ? "#0B0C10" : "#07080B";
     ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
 
-    // Subtle tactical grid
-    ctx.strokeStyle = xray ? "rgba(56, 189, 248, 0.08)" : "rgba(30, 41, 59, 0.22)";
+    // Architectural concrete expansion joints & fine crosshair ticks
+    ctx.strokeStyle = xray ? "rgba(255, 255, 255, 0.045)" : "rgba(255, 255, 255, 0.03)";
     ctx.lineWidth = 1;
-    for (let x = 0; x <= ARENA_WIDTH; x += 48) {
+    for (let x = 0; x <= ARENA_WIDTH; x += 60) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, ARENA_HEIGHT);
       ctx.stroke();
     }
-    for (let y = 0; y <= ARENA_HEIGHT; y += 48) {
+    for (let y = 0; y <= ARENA_HEIGHT; y += 60) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(ARENA_WIDTH, y);
       ctx.stroke();
     }
 
-    // 2. Metal Acoustic Amplifier Floor Zones
+    // Subtle Swiss architectural floor stencils
+    ctx.save();
+    ctx.font = "800 34px 'JetBrains Mono', monospace";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.028)";
+    ctx.textAlign = "center";
+    ctx.fillText("SEC-01", 190, 82);
+    ctx.fillText("SEC-02", ARENA_WIDTH - 190, ARENA_HEIGHT - 46);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+    ctx.beginPath();
+    ctx.arc(ARENA_WIDTH / 2, ARENA_HEIGHT / 2, 130, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. Riveted Brushed-Steel Metal Acoustic Zones (1.6x Sonar Amplifier)
     for (const mz of arena.metalZones) {
       ctx.save();
-      ctx.fillStyle = xray ? "rgba(245, 158, 11, 0.09)" : "rgba(245, 158, 11, 0.05)";
+      ctx.fillStyle = "rgba(244, 244, 245, 0.045)";
       ctx.fillRect(mz.x, mz.y, mz.w, mz.h);
-      ctx.strokeStyle = "rgba(245, 158, 11, 0.28)";
-      ctx.setLineDash([4, 4]);
+
+      // Clipped 45-degree industrial steel tread hatching
+      ctx.beginPath();
+      ctx.rect(mz.x, mz.y, mz.w, mz.h);
+      ctx.clip();
+      ctx.strokeStyle = "rgba(185, 255, 44, 0.09)";
+      ctx.lineWidth = 2;
+      for (let d = -mz.h; d < mz.w + mz.h; d += 14) {
+        ctx.beginPath();
+        ctx.moveTo(mz.x + d, mz.y);
+        ctx.lineTo(mz.x + d + mz.h, mz.y + mz.h);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(185, 255, 44, 0.32)";
+      ctx.lineWidth = 1.2;
       ctx.strokeRect(mz.x, mz.y, mz.w, mz.h);
-      ctx.setLineDash([]);
-      ctx.font = "700 9px 'JetBrains Mono', monospace";
-      ctx.fillStyle = "rgba(251, 191, 36, 0.45)";
+      // Corner rivets
+      ctx.fillStyle = "rgba(185, 255, 44, 0.55)";
+      for (const [rx, ry] of [
+        [mz.x + 5, mz.y + 5],
+        [mz.x + mz.w - 5, mz.y + 5],
+        [mz.x + 5, mz.y + mz.h - 5],
+        [mz.x + mz.w - 5, mz.y + mz.h - 5],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(rx, ry, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.font = "700 8.5px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "rgba(185, 255, 44, 0.6)";
       ctx.textAlign = "center";
-      ctx.fillText("METAL · 1.6× SONAR", mz.x + mz.w / 2, mz.y + 14);
+      ctx.fillText("STEEL PLATE · 1.6× ECHO", mz.x + mz.w / 2, mz.y + 13);
       ctx.restore();
     }
 
     const p0 = kcFrame ? { ...state.operators[0], ...kcFrame.p0 } : state.operators[0];
     const p1 = kcFrame ? { ...state.operators[1], ...kcFrame.p1 } : state.operators[1];
 
-    // 3. Draw Vision Cones (Dynamic 2D Raycast Polygons!)
+    // 3. Dynamic 2D Raycast Tactical Vision Cones (Acid-Lime vs Thermal-Infrared)
     const drawCone = (op: typeof p0, colorFill: string, colorStroke: string) => {
       if (!op.alive) return;
-      const poly = computeVisionConePolygon(arena, op.x, op.y, op.angle, 1.28, 360, 56);
+      const poly = computeVisionConePolygon(arena, op.x, op.y, op.angle, 1.28, 360, 60);
       ctx.save();
       ctx.beginPath();
       poly.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
@@ -110,48 +146,94 @@ export const ArenaCanvas: React.FC<Props> = ({
     };
 
     if (xray) {
-      drawCone(p0, "rgba(34, 211, 238, 0.22)", "rgba(34, 211, 238, 0.25)");
-      drawCone(p1, "rgba(244, 63, 94, 0.22)", "rgba(244, 63, 94, 0.25)");
+      drawCone(p0, "rgba(185, 255, 44, 0.20)", "rgba(185, 255, 44, 0.30)");
+      drawCone(p1, "rgba(255, 42, 95, 0.20)", "rgba(255, 42, 95, 0.30)");
     } else {
-      // In Player View (1P or 2P local): P1 always casts cyan flashlight; in 2P duel both cast cones inside darkness!
-      drawCone(p0, "rgba(34, 211, 238, 0.28)", "rgba(34, 211, 238, 0.35)");
+      drawCone(p0, "rgba(185, 255, 44, 0.26)", "rgba(185, 255, 44, 0.38)");
       if (state.mode === "2p-duel") {
-        drawCone(p1, "rgba(244, 63, 94, 0.24)", "rgba(244, 63, 94, 0.3)");
+        drawCone(p1, "rgba(255, 42, 95, 0.22)", "rgba(255, 42, 95, 0.32)");
       }
     }
 
-    // 4. Draw Arena Walls (Solid Steel vs Pierceable Acoustic Glass; shattered baffles show broken frame!)
+    // 4. 2.5D Extruded Beveled Architectural Walls & Crystalline Specular Acoustic Glass
     baseArena.walls.forEach((w, idx) => {
       ctx.save();
       if (shatteredSet.has(idx)) {
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
+        // Shattered glass frame + debris stubs
+        ctx.strokeStyle = "rgba(244, 244, 245, 0.22)";
         ctx.lineWidth = 1;
-        ctx.setLineDash([2, 6]);
+        ctx.setLineDash([3, 6]);
         ctx.strokeRect(w.x, w.y, w.w, w.h);
         ctx.setLineDash([]);
         ctx.restore();
         return;
       }
+
       if (w.pierceable) {
-        ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+        // Crystalline Frosted Acoustic Glass with diagonal specular refraction streaks
+        ctx.fillStyle = "rgba(224, 242, 254, 0.14)";
         ctx.fillRect(w.x, w.y, w.w, w.h);
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.8)";
-        ctx.lineWidth = 1.8;
-        ctx.setLineDash([5, 3]);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(w.x, w.y, w.w, w.h);
+        ctx.clip();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.32)";
+        ctx.lineWidth = 2;
+        for (let s = -w.h; s < w.w + w.h; s += 16) {
+          ctx.beginPath();
+          ctx.moveTo(w.x + s, w.y + w.h);
+          ctx.lineTo(w.x + s + 18, w.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.strokeStyle = "#E0F2FE";
+        ctx.lineWidth = 1.6;
         ctx.strokeRect(w.x, w.y, w.w, w.h);
-        ctx.setLineDash([]);
+        ctx.strokeStyle = "rgba(185, 255, 44, 0.55)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(w.x + 2.5, w.y + 2.5, Math.max(2, w.w - 5), Math.max(2, w.h - 5));
       } else {
-        ctx.fillStyle = "#111a2e";
+        // 2.5D Extruded Concrete Block with Ground Ambient Occlusion Drop Shadow + Chamfer Bevel
+        ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+        ctx.fillRect(w.x + 6, w.y + 8, w.w, w.h);
+
+        const wallGrad = ctx.createLinearGradient(w.x, w.y, w.x + w.w, w.y + w.h);
+        wallGrad.addColorStop(0, "#242731");
+        wallGrad.addColorStop(1, "#14161D");
+        ctx.fillStyle = wallGrad;
         ctx.fillRect(w.x, w.y, w.w, w.h);
-        ctx.strokeStyle = "#334155";
+
+        // Top-left specular architectural bevel
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(w.x, w.y + w.h);
+        ctx.lineTo(w.x, w.y);
+        ctx.lineTo(w.x + w.w, w.y);
+        ctx.stroke();
+
+        // Bottom-right shadow edge
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.75)";
         ctx.lineWidth = 1.8;
-        ctx.strokeRect(w.x, w.y, w.w, w.h);
+        ctx.beginPath();
+        ctx.moveTo(w.x + w.w, w.y);
+        ctx.lineTo(w.x + w.w, w.y + w.h);
+        ctx.lineTo(w.x, w.y + w.h);
+        ctx.stroke();
+
+        // Recessed structural seam inside concrete slab
+        if (w.w > 24 && w.h > 24) {
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(w.x + 6, w.y + 6, w.w - 12, w.h - 12);
+        }
       }
       ctx.restore();
     });
 
-    // 4b. True Pitch-Black Fog-of-War Shadow Mask (Player View ONLY — carves exact 2D Raycast Vision Cone!)
-    // Everything outside the vision cone drops into deep darkness; ONLY Sonar Ripples, Beams & EMP Core shine through!
+    // 4b. True Pitch-Black Fog-of-War Shadow Mask (Player View ONLY!)
     if (!xray) {
       const cone0 = p0.alive ? computeVisionConePolygon(arena, p0.x, p0.y, p0.angle, 1.28, 360, 64) : [];
       ctx.save();
@@ -162,8 +244,8 @@ export const ArenaCanvas: React.FC<Props> = ({
         ctx.closePath();
       }
       if (p0.alive) {
-        ctx.moveTo(p0.x + 62, p0.y);
-        ctx.arc(p0.x, p0.y, 62, 0, Math.PI * 2);
+        ctx.moveTo(p0.x + 64, p0.y);
+        ctx.arc(p0.x, p0.y, 64, 0, Math.PI * 2);
       }
       if (state.mode === "2p-duel" && p1.alive) {
         const cone1 = computeVisionConePolygon(arena, p1.x, p1.y, p1.angle, 1.28, 360, 56);
@@ -171,56 +253,62 @@ export const ArenaCanvas: React.FC<Props> = ({
           cone1.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
           ctx.closePath();
         }
-        ctx.moveTo(p1.x + 62, p1.y);
-        ctx.arc(p1.x, p1.y, 62, 0, Math.PI * 2);
+        ctx.moveTo(p1.x + 64, p1.y);
+        ctx.arc(p1.x, p1.y, 64, 0, Math.PI * 2);
       }
-      ctx.fillStyle = "rgba(2, 4, 10, 0.90)";
+      ctx.fillStyle = "rgba(3, 3, 5, 0.93)";
       ctx.fill("evenodd");
       ctx.restore();
     }
 
-    // 4c. Mid-Round OVERDRIVE EMP CORE Objective
+    // 4c. Mid-Round OVERDRIVE EMP CORE
     if (state.empCore?.active) {
       const ex = state.empCore.x;
       const ey = state.empCore.y;
-      const pulse = 14 + Math.sin(state.tick * 0.16) * 4;
+      const pulse = 15 + Math.sin(state.tick * 0.16) * 4;
       ctx.save();
       ctx.beginPath();
-      ctx.arc(ex, ey, pulse + 8, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(52, 211, 153, 0.5)";
-      ctx.lineWidth = 1.6;
+      ctx.arc(ex, ey, pulse + 9, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(185, 255, 44, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
       ctx.stroke();
+      ctx.setLineDash([]);
       ctx.beginPath();
       ctx.arc(ex, ey, 11, 0, Math.PI * 2);
-      ctx.fillStyle = "#10b981";
-      ctx.shadowBlur = 16;
-      ctx.shadowColor = "#10b981";
+      ctx.fillStyle = "#B9FF2C";
+      ctx.shadowBlur = 14;
+      ctx.shadowColor = "#B9FF2C";
       ctx.fill();
       ctx.shadowBlur = 0;
       ctx.font = "800 9px 'JetBrains Mono', monospace";
-      ctx.fillStyle = "#a7f3d0";
+      ctx.fillStyle = "#F4F4F5";
       ctx.textAlign = "center";
-      ctx.fillText("⚡ EMP CORE", ex, ey - 18);
+      ctx.fillText("EMP CORE", ex, ey - 20);
       ctx.restore();
     }
 
-    // 4d. Flying Shattered Neon Glass Shards
+    // 4d. Flying Shattered Glass Shards
     for (const sh of state.shards || []) {
       const a = Math.max(0, 1 - sh.age / sh.maxAge);
       ctx.save();
       ctx.globalAlpha = a;
-      ctx.fillStyle = sh.color;
-      ctx.shadowBlur = 8;
-      ctx.shadowColor = sh.color;
+      ctx.fillStyle = "#E0F2FE";
       ctx.translate(sh.x, sh.y);
-      ctx.rotate(sh.age * 10);
-      ctx.fillRect(-sh.size / 2, -sh.size / 2, sh.size, sh.size * 0.6);
+      ctx.rotate(sh.age * 11);
+      ctx.beginPath();
+      ctx.moveTo(-sh.size, 0);
+      ctx.lineTo(0, -sh.size * 0.55);
+      ctx.lineTo(sh.size, 0);
+      ctx.lineTo(0, sh.size * 0.45);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     }
 
-    // 5. Acoustic Sonar Ripples (Always visible through fog-of-war — core mechanic!)
+    // 5. Acoustic Sonar Ripples + 1st-Order Wall-Bouncing Echo Waves
     const ripplesToDraw = kcFrame
-      ? kcFrame.ripples.map((r) => ({ ...r, isVoice: false }))
+      ? kcFrame.ripples.map((r) => ({ ...r, isVoice: false, isEcho: false }))
       : state.ripples.map((r) => ({
           x: r.x,
           y: r.y,
@@ -230,30 +318,28 @@ export const ArenaCanvas: React.FC<Props> = ({
           isDecoy: r.isDecoy,
           isShot: r.isShot,
           isVoice: Boolean(r.isVoice),
+          isEcho: Boolean(r.isEcho),
         }));
 
     for (const rp of ripplesToDraw) {
       ctx.save();
       const baseCol = rp.isVoice
-        ? "251, 191, 36"
-        : rp.isShot
-        ? rp.owner === 0
-          ? "34, 211, 238"
-          : "244, 63, 94"
+        ? "250, 204, 21"
+        : rp.isEcho
+        ? "244, 244, 245"
         : rp.owner === 0
-        ? "34, 211, 238"
-        : "251, 113, 133";
+        ? "185, 255, 44"
+        : "255, 42, 95";
 
-      ctx.strokeStyle = `rgba(${baseCol}, ${rp.alpha * (rp.isShot || rp.isVoice ? 0.92 : 0.78)})`;
-      ctx.lineWidth = rp.isShot || rp.isVoice ? 3 : 2;
-      if (xray && rp.isDecoy) ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = `rgba(${baseCol}, ${rp.alpha * (rp.isEcho ? 0.55 : rp.isShot || rp.isVoice ? 0.92 : 0.78)})`;
+      ctx.lineWidth = rp.isEcho ? 1.4 : rp.isShot || rp.isVoice ? 2.8 : 2;
+      if (rp.isEcho || (xray && rp.isDecoy)) ctx.setLineDash([5, 4]);
       ctx.beginPath();
       ctx.arc(rp.x, rp.y, Math.max(4, rp.r), 0, Math.PI * 2);
       ctx.stroke();
 
-      // Inner echo ring
-      if (rp.r > 24) {
-        ctx.strokeStyle = `rgba(${baseCol}, ${rp.alpha * 0.35})`;
+      if (!rp.isEcho && rp.r > 24) {
+        ctx.strokeStyle = `rgba(${baseCol}, ${rp.alpha * 0.28})`;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.arc(rp.x, rp.y, rp.r * 0.62, 0, Math.PI * 2);
@@ -262,28 +348,50 @@ export const ArenaCanvas: React.FC<Props> = ({
 
       if (rp.isVoice && rp.alpha > 0.3) {
         ctx.font = "800 10px 'JetBrains Mono', monospace";
-        ctx.fillStyle = `rgba(253, 224, 71, ${rp.alpha})`;
+        ctx.fillStyle = `rgba(250, 204, 21, ${rp.alpha})`;
         ctx.textAlign = "center";
-        ctx.fillText("🎤 VOICE LEAK!", rp.x, rp.y - 12);
+        ctx.fillText("MIC LEAK", rp.x, rp.y - 12);
       } else if (xray && rp.isDecoy && rp.alpha > 0.35) {
         ctx.font = "700 9px 'JetBrains Mono', monospace";
-        ctx.fillStyle = `rgba(251, 191, 36, ${rp.alpha})`;
+        ctx.fillStyle = `rgba(250, 204, 21, ${rp.alpha})`;
         ctx.textAlign = "center";
-        ctx.fillText("DECOY BLUFF", rp.x, rp.y - 8);
+        ctx.fillText("DECOY", rp.x, rp.y - 8);
       }
       ctx.restore();
     }
 
-    // 6. Active Decoy Orbs (visible to caster + X-Ray crowd)
+    // 5b. v4 Thermal Echolocation Ghost Lock Reticles (Reveals covered opponent when sonar bounces!)
+    for (const ep of state.echoPings || []) {
+      if (!xray && ep.revealedFor !== 0) continue;
+      const alpha = Math.max(0, 1 - ep.age / ep.maxAge);
+      ctx.save();
+      ctx.translate(ep.x, ep.y);
+      ctx.rotate(Math.PI / 4);
+      ctx.strokeStyle = `rgba(255, 42, 95, ${alpha * 0.95})`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-11, -11, 22, 22);
+      ctx.fillStyle = `rgba(255, 42, 95, ${alpha * 0.22})`;
+      ctx.fillRect(-11, -11, 22, 22);
+      ctx.restore();
+
+      ctx.save();
+      ctx.font = "800 8.5px 'JetBrains Mono', monospace";
+      ctx.fillStyle = `rgba(255, 110, 145, ${alpha})`;
+      ctx.textAlign = "center";
+      ctx.fillText("ECHO LOCK", ep.x, ep.y - 18);
+      ctx.restore();
+    }
+
+    // 6. Active Decoy Orbs
     const decoysToDraw = kcFrame ? kcFrame.decoys : state.decoys;
     for (const d of decoysToDraw) {
       if (!xray && state.mode === "1p-ai" && d.owner === 1) continue;
       ctx.save();
       ctx.beginPath();
-      ctx.arc(d.x, d.y, 7, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
+      ctx.arc(d.x, d.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = "#FACC15";
       ctx.fill();
-      ctx.strokeStyle = "#ffffff";
+      ctx.strokeStyle = "#060608";
       ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.restore();
@@ -304,14 +412,23 @@ export const ArenaCanvas: React.FC<Props> = ({
 
     for (const b of beamsToDraw) {
       ctx.save();
-      ctx.strokeStyle = b.wallbanged
-        ? `rgba(251, 191, 36, ${b.alpha})`
+      const col = b.wallbanged
+        ? `rgba(250, 204, 21, ${b.alpha})`
         : b.owner === 0
-        ? `rgba(34, 211, 238, ${b.alpha})`
-        : `rgba(244, 63, 94, ${b.alpha})`;
-      ctx.lineWidth = b.wallbanged ? 5 : 3.5;
-      ctx.shadowBlur = 14;
-      ctx.shadowColor = b.wallbanged ? "#fbbf24" : b.owner === 0 ? "#22d3ee" : "#f43f5e";
+        ? `rgba(185, 255, 44, ${b.alpha})`
+        : `rgba(255, 42, 95, ${b.alpha})`;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = b.wallbanged ? 5 : 3;
+      ctx.shadowBlur = 12;
+      ctx.shadowColor = b.wallbanged ? "#FACC15" : b.owner === 0 ? "#B9FF2C" : "#FF2A5F";
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+      // White hot laser core
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${b.alpha * 0.9})`;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(b.x1, b.y1);
       ctx.lineTo(b.x2, b.y2);
@@ -319,49 +436,70 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.restore();
     }
 
-    // 8. Draw Operators (P1 & P2 — P2 hidden in Fog-of-War in 1P Player view unless inside P1 vision cone!)
-    const drawOperator = (op: typeof p0, isCyan: boolean, visible: boolean) => {
+    // 8. Articulated Tactical Operators with Live Clipped Weapon Laser Rangefinder
+    const drawOperator = (op: typeof p0, isP1: boolean, visible: boolean) => {
       if (!visible) return;
       ctx.save();
-      ctx.globalAlpha = op.alive ? 1 : 0.35;
-      const col = isCyan ? "#22d3ee" : "#f43f5e";
+      ctx.globalAlpha = op.alive ? 1 : 0.3;
+      const col = isP1 ? "#B9FF2C" : "#FF2A5F";
+
+      // Clipped Laser Rangefinder Sightline (stops cleanly on solid walls!)
+      if (op.alive) {
+        const hit = castRayAgainstWalls(op.x, op.y, op.angle, arena.walls, 220, ARENA_WIDTH, ARENA_HEIGHT, false);
+        ctx.strokeStyle = isP1 ? "rgba(185, 255, 44, 0.35)" : "rgba(255, 42, 95, 0.35)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(op.x, op.y);
+        ctx.lineTo(hit.x, hit.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
       // Stealth ring
       if (op.silent && op.alive) {
         ctx.beginPath();
-        ctx.arc(op.x, op.y, 21, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+        ctx.arc(op.x, op.y, 22, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(244, 244, 245, 0.45)";
         ctx.setLineDash([3, 3]);
         ctx.lineWidth = 1.2;
         ctx.stroke();
         ctx.setLineDash([]);
       }
 
-      // Direction laser tip
-      if (op.alive) {
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(op.x, op.y);
-        ctx.lineTo(op.x + Math.cos(op.angle) * 24, op.y + Math.sin(op.angle) * 24);
-        ctx.stroke();
-      }
+      // Articulated tactical shoulders + helmet + rail barrel
+      ctx.save();
+      ctx.translate(op.x, op.y);
+      ctx.rotate(op.angle);
 
+      // Shoulders / Tactical Rig
+      ctx.fillStyle = "#18181B";
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(op.x, op.y, 14, 0, Math.PI * 2);
-      ctx.fillStyle = col;
-      ctx.shadowBlur = 12;
-      ctx.shadowColor = col;
+      ctx.roundRect(-10, -14, 16, 28, 6);
       ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = "#060912";
-      ctx.lineWidth = 2.4;
       ctx.stroke();
 
-      ctx.font = "800 10px 'JetBrains Mono', monospace";
-      ctx.fillStyle = "#f8fafc";
+      // Railgun Barrel
+      ctx.fillStyle = "#F4F4F5";
+      ctx.fillRect(4, -2.5, 20, 5);
+      ctx.fillStyle = col;
+      ctx.fillRect(19, -2, 5, 4);
+
+      // Visor / Helmet Core
+      ctx.beginPath();
+      ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.fillStyle = "#060608";
+      ctx.fillRect(2, -5, 4, 10);
+      ctx.restore();
+
+      ctx.font = "800 9.5px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "#F4F4F5";
       ctx.textAlign = "center";
-      ctx.fillText(op.alive ? op.name : "✕ DOWN", op.x, op.y - 20);
+      ctx.fillText(op.alive ? op.name : "DOWN", op.x, op.y - 22);
       ctx.restore();
     };
 
@@ -382,59 +520,37 @@ export const ArenaCanvas: React.FC<Props> = ({
     drawOperator(p0, true, p0Visible);
     drawOperator(p1, false, state.mode === "2p-duel" ? xray || !p1.alive || p1VisibleToP0 : p1VisibleToP0);
 
-    // 9. X-Ray Killcam / Broadcast Overlay Badge inside canvas
-    if (isKillcam) {
-      ctx.save();
-      ctx.strokeStyle = "rgba(251, 191, 36, 0.7)";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(2, 2, ARENA_WIDTH - 4, ARENA_HEIGHT - 4);
-      ctx.fillStyle = "rgba(7, 11, 20, 0.88)";
-      ctx.fillRect(16, 14, 290, 30);
-      ctx.strokeStyle = "#fbbf24";
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(16, 14, 290, 30);
-      ctx.font = "800 12px 'JetBrains Mono', monospace";
-      ctx.fillStyle = "#fde047";
-      ctx.textAlign = "left";
-      ctx.fillText("● 0.4× X-RAY SLOW-MO KILLCAM", 28, 33);
-      ctx.restore();
-    } else if (xray) {
-      ctx.save();
-      ctx.fillStyle = "rgba(7, 11, 20, 0.82)";
-      ctx.fillRect(14, 12, 232, 24);
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.5)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(14, 12, 232, 24);
-      ctx.font = "700 10.5px 'JetBrains Mono', monospace";
-      ctx.fillStyle = "#38bdf8";
-      ctx.textAlign = "left";
-      ctx.fillText("LIVE CROWD X-RAY GOD-VIEW", 24, 27.5);
-      ctx.restore();
-    } else {
-      ctx.save();
-      ctx.fillStyle = "rgba(7, 11, 20, 0.82)";
-      ctx.fillRect(14, 12, 210, 24);
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(14, 12, 210, 24);
-      ctx.font = "700 10.5px 'JetBrains Mono', monospace";
-      ctx.fillStyle = "#94a3b8";
-      ctx.textAlign = "left";
-      ctx.fillText("PLAYER FOG-OF-WAR VIEW", 24, 27.5);
-      ctx.restore();
-    }
+    // 9. Swiss Editorial Corner Frame Tag
+    ctx.save();
+    const tag = isKillcam
+      ? "0.4× X-RAY KILLCAM"
+      : xray
+      ? "CROWD X-RAY FEED"
+      : "PLAYER BLIND FEED";
+    const tagCol = isKillcam ? "#FACC15" : xray ? "#B9FF2C" : "#A1A1AA";
+    ctx.font = "800 10px 'JetBrains Mono', monospace";
+    const tw = ctx.measureText(tag).width + 18;
+    ctx.fillStyle = "rgba(6, 6, 8, 0.88)";
+    ctx.fillRect(14, 12, tw, 22);
+    ctx.fillStyle = tagCol;
+    ctx.fillRect(14, 12, 3, 22);
+    ctx.fillStyle = "#F4F4F5";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(tag, 23, 23);
+    ctx.restore();
 
     // 10. Countdown Overlay
     if (state.phase === "countdown") {
       ctx.save();
-      ctx.fillStyle = "rgba(6, 9, 18, 0.52)";
+      ctx.fillStyle = "rgba(6, 6, 8, 0.58)";
       ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-      ctx.font = "900 72px 'JetBrains Mono', monospace";
-      ctx.fillStyle = "#22d3ee";
+      ctx.font = "900 76px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "#B9FF2C";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const n = Math.max(1, Math.ceil(state.phaseTimerSec));
-      ctx.fillText(`R${state.roundNumber} · ${n}`, ARENA_WIDTH / 2, ARENA_HEIGHT / 2);
+      ctx.fillText(`0${n}`, ARENA_WIDTH / 2, ARENA_HEIGHT / 2);
       ctx.restore();
     }
 
@@ -464,10 +580,10 @@ export const ArenaCanvas: React.FC<Props> = ({
         if (e.button === 2 && onMouseDecoy) onMouseDecoy();
       }}
       onContextMenu={(e) => e.preventDefault()}
-      className={`w-full h-auto block rounded-xl border ${
+      className={`w-full h-auto block rounded-md border ${
         viewMode === "xray"
-          ? "border-sky-500/45 shadow-lg shadow-sky-950/50"
-          : "border-slate-700/90 shadow-2xl cursor-crosshair"
+          ? "border-[#27272A]"
+          : "border-[#3F3F46] cursor-crosshair"
       } ${compact ? "max-h-[380px]" : ""}`}
     />
   );

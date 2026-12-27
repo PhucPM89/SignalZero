@@ -208,4 +208,33 @@ describe("SIGNAL ZERO — 60Hz Deterministic Acoustic & Raycast Physics Suite", 
     expect(st.empCore.revealTimerSec).toBeGreaterThan(2.0);
     expect(st.operators[0].score).toBe(250);
   });
+
+  it("1st-order sonar ripples bounce off solid walls and return a thermal echolocation ping on covered opponents", () => {
+    const st = createMatchState("nexus-grid", "1p-ai", "ACE", "BOT", "playing");
+    st.operators[0].x = 340;
+    st.operators[0].y = 300;
+    st.operators[1].x = 530;
+    st.operators[1].y = 300;
+    // Emit a primary strong sonar ripple from P0
+    st.ripples.push({
+      id: 999,
+      owner: 0,
+      x: 340,
+      y: 300,
+      age: 0,
+      maxAge: 1.0,
+      maxRadius: 320,
+      isDecoy: false,
+      isShot: true,
+    });
+    let sawEchoRipple = false;
+    let sawThermalPing = false;
+    for (let i = 0; i < 60; i++) {
+      stepMatch(st, IDLE, IDLE, 1 / 60);
+      if (st.ripples.some((r) => r.isEcho)) sawEchoRipple = true;
+      if (st.echoPings.length > 0) sawThermalPing = true;
+    }
+    expect(sawEchoRipple).toBe(true);
+    expect(sawThermalPing).toBe(true);
+  });
 });

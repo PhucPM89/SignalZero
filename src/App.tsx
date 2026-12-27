@@ -643,127 +643,124 @@ export default function App() {
 
   // ===================== SCREEN 1: MAIN BOOTH KIOSK (+ JUDGE SPLIT X-RAY) =====================
   return (
-    <div className="min-h-screen flex flex-col bg-[#060912] text-slate-100">
-      {/* TOP NAVIGATION BAR */}
-      <header className="border-b border-slate-800/90 bg-[#060912]/95 backdrop-blur-md">
-        <div className="max-w-[1620px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-400 to-rose-500 flex items-center justify-center shadow-lg shadow-cyan-500/20">
-              <Crosshair className="w-5 h-5 text-slate-950 stroke-[2.5]" />
+    <div className="min-h-screen flex flex-col bg-[#060608] text-[#F4F4F5]">
+      {/* RAZOR-THIN SWISS-BRUTALIST BOOTH TOP BAR */}
+      <header className="border-b border-[#1E1E24] bg-[#060608]">
+        <div className="max-w-[1620px] mx-auto px-5 h-12 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-7 h-7 rounded-[3px] bg-[#B9FF2C] flex items-center justify-center">
+              <Crosshair className="w-4 h-4 text-[#060608] stroke-[2.8]" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-black tracking-tight text-white">
-                  SIGNAL <span className="text-cyan-400">ZERO</span>
-                </h1>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/35">
-                  X-RAY ACOUSTIC BOOTH DUEL
-                </span>
-              </div>
-              <div className="text-[10.5px] font-mono text-slate-400">
-                100% Original IP · 60Hz Deterministic Lockstep · Offline 3-Screen Booth OS
-              </div>
+            <div className="flex items-center gap-3">
+              <h1 className="text-sm font-black tracking-widest text-white uppercase">
+                SIGNAL <span className="text-[#B9FF2C]">ZERO</span>
+              </h1>
+              <span className="hidden md:inline text-[10.5px] font-mono text-[#71717A]">
+                100% ORIGINAL IP · 60HZ ACOUSTIC ECHO ENGINE · OFFLINE 3-SCREEN BOOTH OS
+              </span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               onClick={handleToggleMic}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border inline-flex items-center gap-1.5 transition ${
+              className={`px-2.5 py-1 rounded text-[11px] font-mono font-bold border inline-flex items-center gap-1.5 transition ${
                 micEnabled
-                  ? "bg-amber-500/25 border-amber-400 text-amber-200"
-                  : "bg-slate-900 hover:border-amber-400/60 border-slate-700 text-slate-300"
+                  ? "bg-[#FACC15] border-[#FACC15] text-[#060608]"
+                  : "bg-[#111216] hover:border-[#52525B] border-[#27272A] text-[#A1A1AA] hover:text-white"
               }`}
-              title="Enable live microphone voice-sonar: talking exposes your location! (Or click during play to test Voice Leak)"
+              title="Enable live microphone voice-sonar: talking exposes your location!"
             >
-              {micEnabled ? <Mic className="w-3.5 h-3.5 text-amber-300 animate-pulse" /> : <MicOff className="w-3.5 h-3.5" />}
-              {micEnabled ? `Mic Live (${Math.round(micLevel * 100)}%)` : "Mic Stealth"}
+              {micEnabled ? <Mic className="w-3.5 h-3.5 animate-pulse" /> : <MicOff className="w-3.5 h-3.5" />}
+              {micEnabled ? `MIC ${Math.round(micLevel * 100)}%` : "MIC STEALTH"}
             </button>
 
             <button
               onClick={() => setJudgeSplitView((v) => !v)}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border inline-flex items-center gap-1.5 transition ${
+              className={`px-2.5 py-1 rounded text-[11px] font-mono font-bold border inline-flex items-center gap-1.5 transition ${
                 judgeSplitView
-                  ? "bg-sky-500/20 border-sky-400/60 text-sky-200"
-                  : "bg-slate-900 border-slate-700 text-slate-400"
+                  ? "bg-[#F4F4F5] border-[#F4F4F5] text-[#060608]"
+                  : "bg-[#111216] border-[#27272A] text-[#A1A1AA] hover:text-white"
               }`}
               title="Preview both Player Fog-of-War Kiosk AND Overhead Crowd X-Ray Monitor side-by-side"
             >
               <SplitSquareHorizontal className="w-3.5 h-3.5" />
-              {judgeSplitView ? "Dual-Screen X-Ray: ON" : "Dual-Screen X-Ray: OFF"}
+              {judgeSplitView ? "SPLIT X-RAY" : "SINGLE VIEW"}
             </button>
 
             <button
               onClick={() => window.open(`${window.location.pathname}?screen=broadcast`, "_blank")}
-              className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 text-xs font-mono font-semibold inline-flex items-center gap-1.5"
+              className="px-2.5 py-1 rounded bg-[#FF2A5F] hover:bg-[#E11D48] text-white text-[11px] font-mono font-bold inline-flex items-center gap-1.5 transition"
             >
-              <Monitor className="w-3.5 h-3.5" /> Crowd Screen ↗
+              <Monitor className="w-3.5 h-3.5" /> CROWD FEED
             </button>
 
             <button
               onClick={() => switchScreen("ops")}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:border-amber-400 border border-slate-700 text-slate-300 text-xs font-mono inline-flex items-center gap-1"
+              className="px-2.5 py-1 rounded bg-[#111216] hover:border-[#52525B] border border-[#27272A] text-[#A1A1AA] hover:text-white text-[11px] font-mono inline-flex items-center gap-1"
             >
-              <Settings className="w-3.5 h-3.5" /> Ops
+              <Settings className="w-3.5 h-3.5" /> OPS
             </button>
 
             <button
               onClick={handleToggleMute}
-              className="p-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white"
+              className="p-1.5 rounded bg-[#111216] border border-[#27272A] text-[#A1A1AA] hover:text-white"
               aria-label="Toggle WebAudio sound"
             >
-              {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+              {muted ? <VolumeX className="w-3.5 h-3.5 text-[#FF2A5F]" /> : <Volume2 className="w-3.5 h-3.5 text-[#B9FF2C]" />}
             </button>
           </div>
         </div>
       </header>
 
-      {/* MAIN STAGE */}
-      <main className="flex-1 max-w-[1620px] w-full mx-auto px-4 py-3.5 flex flex-col gap-3">
-        {/* LIVE HUD BAR */}
-        <div className="grid grid-cols-3 items-center rounded-xl border border-slate-800/90 bg-slate-950/80 px-4 py-2 font-mono">
-          <div className="flex items-center gap-3">
-            <span className="text-xl font-black text-cyan-400">{p0.roundsWon}</span>
+      {/* MAIN FULL-BLEED ARCADE STAGE */}
+      <main className="flex-1 max-w-[1620px] w-full mx-auto px-5 py-3 flex flex-col gap-3">
+        {/* LIVE INDUSTRIAL SCOREBOARD STRIP */}
+        <div className="grid grid-cols-3 items-center rounded-md border border-[#1E1E24] bg-[#0D0E12] px-4 py-2 font-mono">
+          <div className="flex items-center gap-3.5">
+            <span className="text-2xl font-black text-[#B9FF2C] leading-none">{p0.roundsWon}</span>
             <div>
               <div className="text-xs font-bold text-white flex items-center gap-2">
                 {p0.name}
-                <span className="text-[10px] text-cyan-300">{p0.score} pts</span>
+                <span className="text-[10.5px] text-[#B9FF2C]">{p0.score} PTS</span>
               </div>
-              <div className="text-[10px] text-slate-400">
-                DECOY: {p0.decoyCooldown <= 0 ? <span className="text-amber-300 font-bold">READY [E/RMB]</span> : `${p0.decoyCooldown.toFixed(1)}s`}
-                {" · "}SHOT: {p0.fireCooldown <= 0 ? <span className="text-cyan-300 font-bold">READY [LMB/SPACE]</span> : `${p0.fireCooldown.toFixed(1)}s`}
+              <div className="text-[10px] text-[#71717A]">
+                DECOY {p0.decoyCooldown <= 0 ? <span className="text-[#FACC15] font-bold">RDY [E/RMB]</span> : `${p0.decoyCooldown.toFixed(1)}s`}
+                {" · "}RAIL {p0.fireCooldown <= 0 ? <span className="text-[#B9FF2C] font-bold">RDY [LMB]</span> : `${p0.fireCooldown.toFixed(1)}s`}
               </div>
             </div>
           </div>
 
           <div className="text-center">
-            <div className="text-[10px] text-slate-400 uppercase tracking-wider">
-              {ARENAS.find((a) => a.id === renderState.arenaId)?.name} · ROUND {renderState.roundNumber} (FIRST TO {renderState.roundsToWin})
+            <div className="text-[10px] text-[#71717A] uppercase tracking-widest">
+              {ARENAS.find((a) => a.id === renderState.arenaId)?.name} · R{renderState.roundNumber} (FT{renderState.roundsToWin})
             </div>
-            <div className="text-xl font-black text-amber-300">{renderState.roundClockSec.toFixed(1)}s</div>
+            <div className="text-2xl font-black text-white leading-none mt-0.5">
+              {renderState.roundClockSec.toFixed(1)}<span className="text-xs text-[#71717A] ml-0.5">S</span>
+            </div>
           </div>
 
-          <div className="flex items-center justify-end gap-3 text-right">
+          <div className="flex items-center justify-end gap-3.5 text-right">
             <div>
               <div className="text-xs font-bold text-white flex items-center justify-end gap-2">
-                <span className="text-[10px] text-rose-300">{p1.score} pts</span>
+                <span className="text-[10.5px] text-[#FF2A5F]">{p1.score} PTS</span>
                 {p1.name}
               </div>
-              <div className="text-[10px] text-slate-400">
-                TENSION ECG: <span className="text-rose-400 font-bold">{renderState.tensionScore}%</span>
+              <div className="text-[10px] text-[#71717A]">
+                CROWD TENSION <span className="text-[#FF2A5F] font-bold">{renderState.tensionScore}%</span>
               </div>
             </div>
-            <span className="text-xl font-black text-rose-400">{p1.roundsWon}</span>
+            <span className="text-2xl font-black text-[#FF2A5F] leading-none">{p1.roundsWon}</span>
           </div>
         </div>
 
-        {/* LIVE ESPORTS CASTER CALLOUT STRIP */}
+        {/* LIVE CASTER BANNER */}
         {renderState.callout && renderState.phase !== "attract" && (
-          <div className="rounded-xl border border-amber-400/50 bg-amber-500/10 px-4 py-2 flex items-center justify-between">
-            <span className="text-sm font-black tracking-wide text-amber-300 flex items-center gap-2">
-              <Zap className="w-4 h-4" /> {renderState.callout.headline}
+          <div className="rounded-md border-l-4 border-[#B9FF2C] bg-[#111216] border border-[#222229] px-4 py-1.5 flex items-center justify-between">
+            <span className="text-xs font-mono font-black tracking-wider text-[#B9FF2C] flex items-center gap-2 uppercase">
+              <Zap className="w-3.5 h-3.5" /> {renderState.callout.headline}
             </span>
-            <span className="text-xs font-mono text-slate-200">{renderState.callout.subline}</span>
+            <span className="text-[11px] font-mono text-[#A1A1AA]">{renderState.callout.subline}</span>
           </div>
         )}
 
@@ -786,13 +783,13 @@ export default function App() {
 
             {/* ATTRACT OVERLAY */}
             {renderState.phase === "attract" && (
-              <div className="absolute inset-0 rounded-xl bg-slate-950/78 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center">
-                <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 font-mono text-[11px] font-bold mb-2">
-                  60-SECOND BOOTH MIND-GAME DUEL
+              <div className="absolute inset-0 rounded-md bg-[#060608]/84 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center">
+                <span className="text-[10.5px] font-mono font-bold tracking-[0.22em] text-[#B9FF2C] uppercase mb-2">
+                  60-SECOND ACOUSTIC BOOTH DUEL
                 </span>
-                <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white mb-2">
-                  THE CROWD SEES <span className="text-cyan-400">ALL</span>.<br />
-                  YOU FIGHT IN <span className="text-rose-400">DARKNESS</span>.
+                <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white mb-2.5 leading-[1.08]">
+                  THE CROWD SEES <span className="text-[#B9FF2C]">ALL</span>.<br />
+                  YOU HUNT BY <span className="text-[#FF2A5F]">SOUND</span>.
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-300 max-w-md mb-4 leading-relaxed">
                   Sprinting emits expanding <strong className="text-cyan-300">Sonar Ripples</strong>. Hold{" "}
@@ -802,7 +799,7 @@ export default function App() {
                 </p>
 
                 {/* Arena Picker */}
-                <div className="flex flex-wrap justify-center gap-1.5 mb-4">
+                <div className="flex flex-wrap justify-center gap-1.5 mb-5">
                   {ARENAS.map((a) => (
                     <button
                       key={a.id}
@@ -811,10 +808,10 @@ export default function App() {
                         stateRef.current = createMatchState(a.id, "1p-ai", "ALPHA", "GHOST-AI", "attract");
                         setRenderState({ ...stateRef.current });
                       }}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-mono border transition ${
+                      className={`px-3 py-1 rounded text-[11px] font-mono border transition ${
                         arenaId === a.id
-                          ? "bg-cyan-500/20 border-cyan-400 text-cyan-200 font-bold"
-                          : "bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200"
+                          ? "bg-[#F4F4F5] border-[#F4F4F5] text-[#060608] font-bold"
+                          : "bg-[#111216] border-[#27272A] text-[#A1A1AA] hover:text-white"
                       }`}
                     >
                       {a.name}
@@ -823,31 +820,31 @@ export default function App() {
                 </div>
 
                 {/* 3-Letter Arcade Tag + Start Buttons */}
-                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-center gap-2">
                   <input
                     value={playerTag}
                     onChange={(e) => setPlayerTag(e.target.value.toUpperCase().slice(0, 3))}
                     aria-label="Player 3-letter arcade tag"
-                    className="w-20 text-center bg-slate-900 border border-cyan-500/50 rounded-lg py-2 text-sm font-mono font-black tracking-widest text-cyan-200 uppercase"
+                    className="w-20 text-center bg-[#111216] border border-[#3F3F46] rounded py-2 text-sm font-mono font-black tracking-widest text-[#B9FF2C] uppercase outline-none focus:border-[#B9FF2C]"
                   />
                   <button
                     onClick={() => startMatch("1p-ai", arenaId)}
-                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 hover:brightness-110 text-slate-950 font-black text-xs sm:text-sm inline-flex items-center gap-1.5 shadow-lg shadow-cyan-500/25 transition"
+                    className="px-4 py-2 rounded bg-[#B9FF2C] hover:bg-[#C9FF57] text-[#060608] font-mono font-black text-xs inline-flex items-center gap-1.5 transition"
                   >
-                    <Play className="w-4 h-4 fill-slate-950" /> 1P vs GHOST AI
+                    <Play className="w-3.5 h-3.5 fill-[#060608]" /> 1P VS AI
                   </button>
                   <button
                     onClick={() => startMatch("ghost-boss", arenaId)}
-                    className="px-4 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-100 font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 transition"
+                    className="px-3.5 py-2 rounded bg-[#18181B] hover:bg-[#27272A] border border-[#FACC15]/70 text-[#FACC15] font-mono font-bold text-xs inline-flex items-center gap-1.5 transition"
                     title={`Fight the recorded DNA clone of reigning #1 champion ${championGhost.tag} (${championGhost.archetype.title})`}
                   >
-                    <Ghost className="w-4 h-4 text-amber-300" /> BEAT #1 GHOST ({championGhost.tag})
+                    <Ghost className="w-3.5 h-3.5" /> BEAT #{championGhost.tag}
                   </button>
                   <button
                     onClick={() => startMatch("2p-duel", arenaId)}
-                    className="px-4 py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/60 text-rose-100 font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 transition"
+                    className="px-3.5 py-2 rounded bg-[#FF2A5F] hover:bg-[#E11D48] text-white font-mono font-bold text-xs inline-flex items-center gap-1.5 transition"
                   >
-                    <Users className="w-4 h-4" /> 2P DUEL
+                    <Users className="w-3.5 h-3.5" /> 2P BOOTH DUEL
                   </button>
                 </div>
               </div>
@@ -920,16 +917,16 @@ export default function App() {
             <div className="flex flex-col gap-3">
               <ArenaCanvas state={renderState} viewMode="xray" />
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-                  <div className="flex items-center justify-between text-[10.5px] font-mono text-rose-300 font-bold mb-1">
-                    <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" /> CROWD X-RAY TENSION</span>
+                <div className="rounded-md border border-[#1E1E24] bg-[#0D0E12] p-3">
+                  <div className="flex items-center justify-between text-[10px] font-mono text-[#FF2A5F] font-bold mb-1">
+                    <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" /> CROWD TENSION ECG</span>
                     <span>{renderState.tensionScore}%</span>
                   </div>
                   <svg viewBox="0 0 240 42" className="w-full h-10">
                     <polyline
                       fill="none"
-                      stroke="#fb7185"
-                      strokeWidth="2.2"
+                      stroke="#FF2A5F"
+                      strokeWidth="2"
                       points={renderState.tensionHistory
                         .map((v, i) => `${(i / Math.max(1, renderState.tensionHistory.length - 1)) * 240},${40 - (v / 100) * 36}`)
                         .join(" ")}
@@ -937,16 +934,16 @@ export default function App() {
                   </svg>
                 </div>
 
-                <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-                  <div className="flex items-center justify-between text-[10.5px] font-mono text-amber-300 font-bold mb-1.5">
+                <div className="rounded-md border border-[#1E1E24] bg-[#0D0E12] p-3">
+                  <div className="flex items-center justify-between text-[10px] font-mono text-[#B9FF2C] font-bold mb-1.5">
                     <span className="flex items-center gap-1"><Trophy className="w-3.5 h-3.5" /> BOOTH TOP 3</span>
-                    <span className="text-slate-500">OFFLINE SYNC</span>
+                    <span className="text-[#52525B]">OFFLINE SYNC</span>
                   </div>
                   <div className="space-y-1 font-mono text-[11px]">
                     {leaderboard.slice(0, 3).map((r, i) => (
-                      <div key={r.id} className="flex justify-between text-slate-300">
-                        <span>#{i + 1} <strong className="text-white">{r.tag}</strong></span>
-                        <span className="text-emerald-300 font-bold">{r.score}</span>
+                      <div key={r.id} className="flex justify-between text-[#A1A1AA]">
+                        <span>0{i + 1} <strong className="text-white">{r.tag}</strong></span>
+                        <span className="text-[#B9FF2C] font-bold">{r.score}</span>
                       </div>
                     ))}
                   </div>
@@ -956,15 +953,15 @@ export default function App() {
           )}
         </div>
 
-        {/* BOTTOM CONTROLS CHEAT-SHEET STRIP */}
-        <footer className="rounded-xl border border-slate-800/80 bg-slate-950/75 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
+        {/* MINIMAL CONTROLS FOOTER */}
+        <footer className="rounded-md border border-[#1E1E24] bg-[#0D0E12] px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-[#71717A]">
           <div className="flex flex-wrap items-center gap-4">
-            <span><strong className="text-cyan-300">1P:</strong> WASD Move · Mouse Aim · LMB/Space Rail-Ping · RMB/E Decoy · L-Shift Silent</span>
-            <span><strong className="text-rose-300">2P:</strong> Arrows Move · Enter Rail-Ping · / Decoy · R-Shift Silent</span>
+            <span><strong className="text-[#B9FF2C]">1P</strong> WASD · Mouse · LMB Rail · E/RMB Decoy · Shift Silent</span>
+            <span><strong className="text-[#FF2A5F]">2P</strong> Arrows · Enter Rail · / Decoy · R-Shift Silent</span>
           </div>
-          <div className="flex items-center gap-2 text-slate-400">
-            <Shield className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Cyan Dashed Walls = Pierceable Acoustic Glass (WALLBANG +550)</span>
+          <div className="flex items-center gap-1.5 text-[#A1A1AA]">
+            <Shield className="w-3.5 h-3.5 text-[#B9FF2C]" />
+            <span>Frosted Glass Shatters (+550 Wallbang) · Sonar Echoes Bounce off Concrete Walls</span>
           </div>
         </footer>
       </main>

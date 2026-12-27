@@ -46,6 +46,17 @@ export interface SonarRipple {
   isDecoy: boolean;
   isShot: boolean;
   isVoice?: boolean;
+  isEcho?: boolean;
+  echoSpawned?: boolean;
+}
+
+export interface EchoPing {
+  id: number;
+  revealedFor: 0 | 1;
+  x: number;
+  y: number;
+  age: number;
+  maxAge: number;
 }
 
 export interface DecoyOrb {
@@ -128,6 +139,8 @@ export interface MatchState {
   p0Stats: { silentTicks: number; totalTicks: number; decoysUsed: number; shotsFired: number };
   // v3 Mid-Round Center OVERDRIVE EMP CORE (spawns at t=10s to force high-stakes center fights!)
   empCore: { active: boolean; x: number; y: number; capturedBy: 0 | 1 | null; revealTimerSec: number };
+  // v4 1st-Order Wall-Bouncing Acoustic Echolocation Ghost Pings
+  echoPings: EchoPing[];
 }
 
 export const PLAYER_RADIUS = 15;
@@ -214,6 +227,7 @@ export function createMatchState(
     recordedSamples: [],
     p0Stats: { silentTicks: 0, totalTicks: 0, decoysUsed: 0, shotsFired: 0 },
     empCore: { active: false, x: arena.width / 2, y: arena.height * 0.28, capturedBy: null, revealTimerSec: 0 },
+    echoPings: [],
   };
 }
 
@@ -269,6 +283,7 @@ function resetRoundInPlace(state: MatchState, arena: ArenaDef): void {
   state.shards = [];
   state.shakePower = 0;
   state.empCore = { active: false, x: arena.width / 2, y: arena.height * 0.28, capturedBy: null, revealTimerSec: 0 };
+  state.echoPings = [];
 }
 
 function pushCallout(
@@ -775,10 +790,71 @@ export function stepMatch(
     }
   }
 
-  // 5. Age & prune ripples & beams
+  // 5. Age & prune ripples, beams & 1st-Order Wall-Bouncing Acoustic Echoes + Thermal Echo Pings
+  const newEchoRipples: SonarRipple[] = [];
   for (let i = state.ripples.length - 1; i >= 0; i--) {
-    state.ripples[i].age += dt;
-    if (state.ripples[i].age >= state.ripples[i].maxAge) state.ripples.splice(i, 1);
+    const rp = state.ripples[i];
+    const prevR = (rp.age / rp.maxAge) * rp.maxRadius;
+    rp.age += dt;
+    const curR = (rp.age / rp.maxAge) * rp.maxRadius;
+
+    // 1st-Order Wall Reflection: strong primary sonar waves bounce off nearest solid concrete wall
+    if (!rp.isEcho && !rp.echoSpawned && rp.maxRadius >= 200 && curR >= 40) {
+      for (const w of arena.walls) {
+        if (w.pierceable) continue;
+        const cx = Math.max(w.x, Math.min(rp.x, w.x + w.w));
+        const cy = Math.max(w.y, Math.min(rp.y, w.y + w.h));
+        const dWall = Math.hypot(rp.x - cx, rp.y - cy);
+        if (dWall >= prevR && dWall <= curR + 8 && dWall > 10) {
+          rp.echoSpawned = true;
+          newEchoRipples.push({
+            id: state.nextEntityId++,
+            owner: rp.owner,
+            x: cx,
+            y: cy,
+            age: 0,
+            maxAge: 0.72,
+            maxRadius: Math.min(185, rp.maxRadius * 0.55),
+            isDecoy: rp.isDecoy,
+            isShot: false,
+            isEcho: true,
+          });
+          break;
+        }
+      }
+    }
+
+    // Acoustic Echolocation: sweeping sonar wave returns a brief thermal ghost ping of opponent behind cover
+    if (rp.maxRadius >= 180) {
+      const oppId: 0 | 1 = rp.owner === 0 ? 1 : 0;
+      const opp = state.operators[oppId];
+      if (opp.alive) {
+        const dOpp = Math.hypot(opp.x - rp.x, opp.y - rp.y);
+        if (dOpp >= prevR - 6 && dOpp <= curR + 6) {
+          const alreadyPinged = state.echoPings.some(
+            (ep) => ep.revealedFor === rp.owner && ep.age < 0.28
+          );
+          if (!alreadyPinged) {
+            state.echoPings.push({
+              id: state.nextEntityId++,
+              revealedFor: rp.owner,
+              x: opp.x,
+              y: opp.y,
+              age: 0,
+              maxAge: 0.75,
+            });
+          }
+        }
+      }
+    }
+
+    if (rp.age >= rp.maxAge) state.ripples.splice(i, 1);
+  }
+  for (const er of newEchoRipples) state.ripples.push(er);
+
+  for (let i = state.echoPings.length - 1; i >= 0; i--) {
+    state.echoPings[i].age += dt;
+    if (state.echoPings[i].age >= state.echoPings[i].maxAge) state.echoPings.splice(i, 1);
   }
   for (let i = state.beams.length - 1; i >= 0; i--) {
     state.beams[i].age += dt;
