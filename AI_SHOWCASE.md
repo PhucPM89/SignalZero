@@ -82,3 +82,12 @@ Auditing our own live screenshots revealed that pure Fog-of-War left ~90% of the
 - **JetBrains Quality Gate (`qodana.yaml` + `benchmarks/jetbrains_verification.json`):** `30/30` Vitest PASS, `0` console errors / `0` page errors across `1280×720` & `1920×1080`, 100% offline procedural WebAudio + BroadcastChannel multi-screen sync.
 
 ![SIGNAL ZERO Lights-On Ghost-Path Near-Miss Reveal Replay](docs/showcase/nearmiss_replay.png)
+
+
+### v7.0 Grand-Prize Elevation — Zero-Tutorial 1-Hand Mouse Mode, Pro Ear Audio-Flick Telemetry & Cloud9 Booth Edition (`32/32` Vitest PASS)
+- **Video Demo (JetBrains AI-Powered Workflow Story, 1080p):** https://youtu.be/dZA6u_EHAoI
+- **Zero-Tutorial `1-HAND MOUSE ONLY` Booth Control (`audioFlickMetrics.ts`):** Cursor inside `68px` deadzone stands still to aim cleanly, `68–138px` silent-walks without footsteps, `>138px` sprints — Left-Click fires Railgun, Right-Click throws Decoy. Any expo visitor plays in 1 second with one hand.
+- **Pro Esports Audio-Flick Skill Scorecard (`audioFlickMetrics.ts`):** Tracks real post-cue **Sound-to-Flick Reaction Time (`ms`)** and **Blind Angular Aim Error (`°`)**, awarding `PRO EAR S+ / S / A / B` grades on Match Over.
+- **Cloud9 × JetBrains Booth Identity & Modular Refactor:** Sky-blue `#00AEEF` expo branding across Attract & extracted `BroadcastWallScreen.tsx`, verified by Judge Gate v7.0 (`32/32` Vitest PASS, `0` console/page errors at `1280×720` & `1920×1080`, after automated visual audit caught and fixed an inactive-button contrast bug).
+
+![SIGNAL ZERO v7.0 Cloud9 x JetBrains Booth Edition & 1-Hand Mouse Mode](docs/showcase/v7_c9_booth_onehand.png)
