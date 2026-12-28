@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { ARENAS } from "./engine/arena";
 import { soundEngine } from "./engine/audio";
+import { computeProximityMeters } from "./engine/acousticCompass";
 import { computeGhostAIInput, createInitialAIMemory, type PlayerInput } from "./engine/ai";
 import {
   classifyPlaystyle,
@@ -597,6 +598,21 @@ export default function App() {
               </div>
             </div>
 
+            {(() => {
+              const proxM = computeProximityMeters(renderState);
+              if (proxM !== null && proxM <= 2.4 && !renderState.callout) {
+                return (
+                  <div className="rounded-xl border border-rose-500/70 bg-rose-500/15 px-4 py-2.5 flex items-center justify-between animate-pulse">
+                    <span className="text-base font-black tracking-wide text-rose-300">
+                      ⚡ CLOSE CALL · ONLY {proxM.toFixed(1)}m APART IN THE DARK!
+                    </span>
+                    <span className="text-xs font-mono text-white/90">CROWD SEES BOTH · PLAYERS BLIND</span>
+                  </div>
+                );
+              }
+              return null;
+            })()}
+
             {renderState.callout && (
               <div className="rounded-xl border border-amber-400/60 bg-amber-500/10 px-4 py-2.5 flex items-center justify-between">
                 <span className="text-base font-black tracking-wide text-amber-300">{renderState.callout.headline}</span>
@@ -943,7 +959,9 @@ export default function App() {
             </span>
           </div>
           <div className="hidden md:flex px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/10 items-center gap-2 text-white/50">
-            <span>[V] 3D GPU | [X] Sonic Boom | [T] Freeze | [R] TRM | [Q] Prism | [F] Ping</span>
+            <span className="text-[#B9FF2C] font-bold">BOOTH CORE: WASD + CLICK</span>
+            <span className="text-white/30">·</span>
+            <span className="text-white/50">BONUS: [V] 3D · [X] Boom · [T] Freeze</span>
           </div>
         </div>
       )}

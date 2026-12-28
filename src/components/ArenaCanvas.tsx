@@ -23,6 +23,7 @@ import {
 } from "../engine/timeReversal";
 import { castAcoustic3DFrame } from "../engine/raycaster3d";
 import { WebGLAcoustic3DRenderer } from "../engine/webglAcoustic3d";
+import { computeAcousticCompass } from "../engine/acousticCompass";
 
 interface Props {
   state: MatchState;
@@ -978,6 +979,43 @@ export const ArenaCanvas: React.FC<Props> = ({
     drawOperator(p0, true, p0Visible);
     // In 2P local duel on a shared screen, P2 must see their own operator to steer; in 1P/Ghost Boss, enemy stays hidden in Fog-of-War!
     drawOperator(p1, false, state.mode === "2p-duel" ? true : p1VisibleToP0);
+
+    // 8b. Noisy-Hall Zero-Headphone Visual Acoustic Compass (points strictly to live enemy sound ripples!)
+    if (!xray && !compact && state.phase === "playing" && p0.alive) {
+      const cue = computeAcousticCompass(state);
+      if (cue && cue.intensity > 0.12) {
+        const arcSpan = 0.42 + (1 - cue.intensity) * 0.25;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(p0.x, p0.y, 42, cue.angleRad - arcSpan, cue.angleRad + arcSpan);
+        ctx.strokeStyle = `rgba(255, 42, 95, ${(0.35 + cue.intensity * 0.65).toFixed(2)})`;
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = "round";
+        ctx.stroke();
+        // Outer chevron pip pointing directly toward sound emission
+        const tipX = p0.x + Math.cos(cue.angleRad) * 51;
+        const tipY = p0.y + Math.sin(cue.angleRad) * 51;
+        ctx.beginPath();
+        ctx.arc(tipX, tipY, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 42, 95, ${(0.5 + cue.intensity * 0.5).toFixed(2)})`;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 8c. Zero-Tutorial 3.5-Second Diegetic Floor Onboarding (fades out automatically!)
+      if (state.roundNumber === 1 && state.roundClockSec > 16.2) {
+        const fade = Math.min(1, (state.roundClockSec - 16.2) / 1.4);
+        ctx.save();
+        ctx.globalAlpha = fade * 0.85;
+        ctx.font = "800 10.5px 'JetBrains Mono', monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#B9FF2C";
+        ctx.fillText("WASD · MOVE (RADIATES SONAR)", p0.x, Math.max(44, p0.y - 44));
+        ctx.fillStyle = "#F4F4F5";
+        ctx.fillText("CLICK · SHOOT  |  RIGHT-CLICK · DECOY", p0.x, Math.min(ARENA_HEIGHT - 28, p0.y + 52));
+        ctx.restore();
+      }
+    }
 
     // 9. Swiss Editorial Corner Frame Tag (Killcam ONLY — avoids overlapping full-bleed floating HUD!)
     if (isKillcam) {

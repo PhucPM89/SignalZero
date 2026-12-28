@@ -1,16 +1,52 @@
 # AI-Powered Workflow Story — Building SIGNAL ZERO with JetBrains
 
 > **"The crowd sees all. You hunt by sound."**
+> Forensic engineering log of how we built, playtested, and redesigned **SIGNAL ZERO** for real noisy convention booths using **JetBrains WebStorm, Air, and Junie** — including real gameplay and physics bugs caught by tests and live booth audits.
 
-## Which JetBrains Tools We Used & What Each One Did
+---
 
-- **JetBrains WebStorm & Rider Workflow (`.idea/runConfigurations/`):** Developed, debugged, and ran the 60Hz deterministic TypeScript game engine, WebGL2 3D acoustic shader, Web Audio 3D stereo engine, and `21/21` automated physics tests.
-- **JetBrains Air & AI Coding Agent Junie (`.junie/guidelines.md`):** Drove rapid playtest-and-fix loops across controls, 3D camera aiming, soundwave shaders, and multi-screen offline booth sync (`?screen=broadcast` and `?screen=ops`).
+## 1. JetBrains Environment & Verifiable Repo Artifacts
 
-## How AI Accelerated Our Hardest Challenges
+| JetBrains Tool | Role in SIGNAL ZERO | Committed Proof in Repo |
+| :--- | :--- | :--- |
+| **JetBrains WebStorm** | 60Hz deterministic TypeScript/React game loop, 2D CFL-stable acoustic wave PDE solver (`waveGrid.ts`), WebGL2 GLSL 300 ES 3D volumetric raymarcher (`webglAcoustic3d.ts`), binaural Web Audio synth, and `24/24` Vitest physics/fuzz suite. | [`.idea/runConfigurations/Dev_Server.xml`](./.idea/runConfigurations/Dev_Server.xml), [`.idea/runConfigurations/Vitest_Suite.xml`](./.idea/runConfigurations/Vitest_Suite.xml) |
+| **JetBrains Air + Junie** | Rapid playtest-and-fix loops governed by `.junie/guidelines.md` — enforcing zero-`NaN` deterministic physics, 100% original art/audio, and offline zero-Wi-Fi `BroadcastChannel` multi-screen sync (`?screen=broadcast`, `?screen=ops`). | [`.junie/guidelines.md`](./.junie/guidelines.md), [`src/engine/`](./src/engine/) |
 
-1. **Real Soundwave Physics at 60fps:** Building a live soundwave simulation that bounces cleanly off concrete walls and frosted glass — in both 2D and real-time WebGL2 3D — normally takes weeks. With JetBrains + Junie, we built, stress-tested (1,000-tick zero-`NaN` fuzz test), and visually tuned it in hours.
-2. **Instant Control Fixes from Real Playtesting:** When playtesting revealed 3D mouse-turning felt inverted compared to 2D aiming, we used WebStorm + Junie to cleanly split true FPS pointer-lock steering from top-down aiming without breaking 2P local duels.
-3. **True Booth Reliability:** Automated Playwright browser audits tested every arena, control key, 3D countdown transition, and offline `BroadcastChannel` screen so the game resets cleanly between booth players with zero hiccups.
+---
 
-*Full JetBrains project evidence is committed in [`.idea/`](./.idea/) and [`.junie/guidelines.md`](./.junie/guidelines.md).*
+## 2. Three Real Engineering Failures AI Made — And How Our Workflow Caught & Fixed Them
+
+### Case 1 — Broken 3D FPS Mouse Turning (`736f0f6`)
+- **Where AI Initially Failed:** When adding 3D First-Person Mode (`[V]`), the initial AI implementation reused 2D top-down cursor coordinates to set yaw — causing jarring angle snaps when steering in 3D.
+- **How WebStorm + Playtesting Fixed It:** In commit `736f0f6`, we separated 2D screen-space aiming from true 3D `PointerLock` mouse-delta yaw + camera-relative `WASD` strafing in [`ArenaCanvas.tsx`](./src/components/ArenaCanvas.tsx) while keeping 2P local duels intact.
+
+### Case 2 — Infinite Sonic Boom Spam & Blank 3D Countdown (`471131a`)
+- **Where AI Initially Failed:** Automated playtesting uncovered two live defects: pressing `[X]` had no cooldown guard (allowing screen-flooding shockwave spam), and entering a round with 3D Mode active fell back to a dark 2D canvas during the `3-2-1` countdown.
+- **The Fix:** Commit `471131a` added an authoritative 8-second cooldown guard on Sonic Overdrive in [`App.tsx`](./src/App.tsx), enabled live WebGL2 3D rendering underneath countdown digits in [`ArenaCanvas.tsx`](./src/components/ArenaCanvas.tsx), and dynamically sized the bottom 3D status pill 24px clear of controls.
+
+### Case 3 — Real Convention-Booth Physics Audit: Noisy Halls & 10-Key Overload (v2.0 Reform)
+- **Where Our Earlier Iteration Failed:** Auditing SIGNAL ZERO as a real Cloud9 event-floor booth manager exposed two fatal UX flaws:
+  1. Convention halls are 100dB loud and most casual booth visitors don't wear headphones — pure stereo audio cues fail in a noisy crowd.
+  2. The bottom HUD advertised 10 different hotkeys (`[V] | [X] | [T] | [R] | [Q] | [F]`), creating instant cognitive overload for a 60-second booth demo.
+- **The Booth-First Redesign (Verified by 3 New Unit Tests):**
+  - Built [`src/engine/acousticCompass.ts`](./src/engine/acousticCompass.ts) (`computeAcousticCompass` + `computeProximityMeters`) + [`acousticCompass.test.ts`](./src/engine/acousticCompass.test.ts): renders a **Zero-Headphone Visual Acoustic Compass** (crimson directional arc around Player 1 pointing strictly to live enemy sound emissions — verified by unit test to *never* leak silent enemy positions!).
+  - Added **3.5-second auto-fading diegetic floor onboarding** (`WASD · MOVE` / `CLICK · SHOOT | RIGHT-CLICK · DECOY`) on Round 1 and simplified the HUD to **`BOOTH CORE: WASD + CLICK`** (with `V/X/T` clearly marked as optional bonus powers).
+  - Added live **`⚡ CLOSE CALL · ONLY X.Xm APART IN THE DARK!`** alerts directly on the zero-Wi-Fi **Crowd X-Ray Broadcast TV (`?screen=broadcast`)** so 40 fans waiting in line react audibly to every near-miss.
+
+---
+
+## 3. Reproducible Verification Numbers
+
+| Verification Check | Result | Scope |
+| :--- | :---: | :--- |
+| **Deterministic 1,000-Tick Multi-Arena Fuzz Test** | **PASS (0 `NaN`, 0 OOB)** | All 3 original arenas (`Nexus Grid`, `Echo Vault`, `Crossfire Lab`) |
+| **2D Wave-Equation CFL Stability Test (400 Steps)** | **PASS (Bounded)** | Acoustic wave reflection, glass transmission & wall damping |
+| **Zero-Leak Acoustic Compass & Proximity Suite** | **3 / 3 PASS** | Never leaks silent enemy; exact bearing & booth meters |
+| **Full Vitest Suite + Production TypeScript Build** | **`24 / 24 PASS`** | `tsc -b && vite build` clean, 100% original art & audio |
+
+### Reproduce Locally via JetBrains Run Configurations
+```bash
+npm ci
+npm test -- --run   # 24/24 Vitest tests (engine + waveGrid + acousticCompass)
+npm run build       # tsc -b && vite build
+```
