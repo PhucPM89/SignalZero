@@ -45,11 +45,14 @@ import type { AcousticPrism } from "./engine/waveGrid";
 import {
   addLeaderboardEntry,
   broadcastBoothMessage,
+  loadBoothStreak,
+  recordBoothWin,
   loadLeaderboard,
   loadQueue,
   resetLeaderboard,
   saveQueue,
   subscribeBoothMessages,
+  type BoothStreak,
   type LeaderboardEntry,
   type QueueEntry,
 } from "./booth/boothStore";
@@ -73,6 +76,7 @@ export default function App() {
   const [savedScore, setSavedScore] = useState<boolean>(false);
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>(() => loadLeaderboard());
+  const [boothStreak, setBoothStreak] = useState<BoothStreak>(() => loadBoothStreak());
   const [queue, setQueue] = useState<QueueEntry[]>(() => loadQueue());
   const [opsNewTag, setOpsNewTag] = useState<string>("");
   const [championGhost, setChampionGhost] = useState<ChampionGhostDNA>(() => loadChampionGhost());
@@ -268,6 +272,7 @@ export default function App() {
     return subscribeBoothMessages((msg) => {
       if (msg.type === "LEADERBOARD_SYNC") setLeaderboard(msg.leaderboard);
       if (msg.type === "QUEUE_SYNC") setQueue(msg.queue);
+      if (msg.type === "STREAK_SYNC") setBoothStreak(msg.streak);
       if (screen === "broadcast" && msg.type === "STATE_SNAPSHOT") {
         stateRef.current = msg.snapshot;
         setRenderState({ ...msg.snapshot });
@@ -540,6 +545,7 @@ export default function App() {
       });
       setChampionGhost(nextGhost);
     }
+    if (stateRef.current.winnerId === 0) setBoothStreak(recordBoothWin(playerTag));
     setSavedScore(true);
   };
 
@@ -561,6 +567,9 @@ export default function App() {
                 </h1>
                 <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 font-mono text-[11px] font-bold animate-pulse">
                   ● LIVE CROWD X-RAY BROADCAST
+                </span>
+                <span className="px-2 py-0.5 rounded bg-amber-400/15 border border-amber-400/45 text-amber-300 font-mono text-[11px] font-bold">
+                  👑 KING OF THE BOOTH · {boothStreak.championTag} ({boothStreak.streak}W STREAK)
                 </span>
               </div>
               <p className="text-xs font-mono text-slate-400">

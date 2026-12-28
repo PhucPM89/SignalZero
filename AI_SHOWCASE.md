@@ -68,3 +68,9 @@ Auditing our own live screenshots revealed that pure Fog-of-War left ~90% of the
 
 ![SIGNAL ZERO Live 2-Screen Crowd X-Ray Broadcast TV](docs/showcase/broadcast_xray_tv.png)
 *Figure 2: Overhead Crowd X-Ray TV (`?screen=broadcast`) synced live via zero-Wi-Fi `BroadcastChannel` with Crowd Tension ECG and offline Daily Booth Leaderboard.*
+
+
+### v4.0 Elevation — King-of-the-Booth Win Streak & Tension Heartbeat Vignette (`29/29` Vitest PASS)
+- Added offline-synced **King-of-the-Booth Win Streak** (`👑 KING OF THE BOOTH · VEX (2W STREAK)`) across Player Kiosk & Crowd X-Ray TV (`boothStore.ts` + `boothStreak.test.ts`), plus a high-tension crimson heartbeat danger vignette (`tensionScore >= 68`) for muted 100dB booth halls.
+
+![SIGNAL ZERO Crowd Broadcast TV with King-of-the-Booth Win Streak](docs/showcase/king_of_booth_tv.png)

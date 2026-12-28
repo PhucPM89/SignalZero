@@ -1056,6 +1056,26 @@ export const ArenaCanvas: React.FC<Props> = ({
         ctx.fillText("CLICK · SHOOT  |  RIGHT-CLICK · DECOY", p0.x, Math.min(ARENA_HEIGHT - 28, p0.y + 52));
         ctx.restore();
       }
+
+      // 8d. High-Tension Heartbeat Danger Vignette (lets muted players FEEL proximity tension in 100dB halls!)
+      if (state.tensionScore >= 68) {
+        const pulse = 0.5 + 0.5 * Math.sin(state.tick * 0.24);
+        const alpha = Math.min(0.42, ((state.tensionScore - 68) / 32) * 0.28 + pulse * 0.14);
+        const vg = ctx.createRadialGradient(
+          ARENA_WIDTH * 0.5,
+          ARENA_HEIGHT * 0.5,
+          ARENA_HEIGHT * 0.34,
+          ARENA_WIDTH * 0.5,
+          ARENA_HEIGHT * 0.5,
+          ARENA_WIDTH * 0.62
+        );
+        vg.addColorStop(0, "rgba(255, 42, 95, 0)");
+        vg.addColorStop(1, `rgba(255, 42, 95, ${alpha.toFixed(2)})`);
+        ctx.save();
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+        ctx.restore();
+      }
     }
 
     // 9. LIGHTS-ON POST-ROUND GHOST-PATH REPLAY & NEAR-MISS REVEAL (Killcam Overlay!)

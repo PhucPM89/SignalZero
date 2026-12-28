@@ -19,9 +19,44 @@ export interface QueueEntry {
   joinedAt: number;
 }
 
+export interface BoothStreak {
+  championTag: string;
+  streak: number;
+  dethronedTag: string | null;
+}
+
 const LB_KEY = "signal_zero_booth_leaderboard_v1";
 const QUEUE_KEY = "signal_zero_booth_queue_v1";
+const STREAK_KEY = "signal_zero_booth_streak_v1";
 const CHANNEL_NAME = "signal_zero_booth_os_sync_v1";
+
+const DEFAULT_STREAK: BoothStreak = { championTag: "VEX", streak: 2, dethronedTag: null };
+
+export function loadBoothStreak(): BoothStreak {
+  try {
+    const raw = localStorage.getItem(STREAK_KEY);
+    if (!raw) return DEFAULT_STREAK;
+    const parsed = JSON.parse(raw) as BoothStreak;
+    return parsed?.championTag ? parsed : DEFAULT_STREAK;
+  } catch {
+    return DEFAULT_STREAK;
+  }
+}
+
+export function recordBoothWin(winnerTag: string, current: BoothStreak = loadBoothStreak()): BoothStreak {
+  const clean = winnerTag.trim().toUpperCase().slice(0, 6) || "ACE";
+  const next: BoothStreak =
+    clean === current.championTag
+      ? { championTag: clean, streak: current.streak + 1, dethronedTag: null }
+      : { championTag: clean, streak: 1, dethronedTag: current.championTag };
+  try {
+    localStorage.setItem(STREAK_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota
+  }
+  broadcastBoothMessage({ type: "STREAK_SYNC", streak: next });
+  return next;
+}
 
 const DEFAULT_LEADERBOARD: LeaderboardEntry[] = [
   { id: "seed-1", tag: "VEX", score: 1380, arenaId: "nexus-grid", mode: "1p-ai", wallbangs: 2, blindKills: 1, decoysBaited: 2, timestamp: Date.now() - 1800000 },
@@ -92,6 +127,7 @@ export type BoothMessage =
   | { type: "STATE_SNAPSHOT"; snapshot: MatchState }
   | { type: "LEADERBOARD_SYNC"; leaderboard: LeaderboardEntry[] }
   | { type: "QUEUE_SYNC"; queue: QueueEntry[] }
+  | { type: "STREAK_SYNC"; streak: BoothStreak }
   | { type: "OPS_START_MATCH"; tag: string; mode: "1p-ai" | "ghost-boss" | "2p-duel"; arenaId: string }
   | { type: "OPS_RESET_ATTRACT" };
 
