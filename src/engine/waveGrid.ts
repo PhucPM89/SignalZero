@@ -48,6 +48,10 @@ export interface AcousticWaveField {
   /** True local constructive interference product |u0| * |u1| (Golden Phase-Resonance!) */
   interference: Float32Array;
   material: Uint8Array;
+  /** 1 = interior air with 4 air neighbors (pure sequential stencil fast-path, ~90% of grid), 0 = boundary/glass/concrete */
+  fastAir: Uint8Array;
+  ch0Active: boolean;
+  ch1Active: boolean;
 }
 
 export function createAcousticWaveField(
@@ -68,6 +72,9 @@ export function createAcousticWaveField(
     ownerField: new Float32Array(n),
     interference: new Float32Array(n),
     material: new Uint8Array(n),
+    fastAir: new Uint8Array(n),
+    ch0Active: false,
+    ch1Active: false,
   };
   rebuildWaveMaterials(field, arena, shatteredWallIndices);
   return field;
@@ -104,6 +111,27 @@ export function rebuildWaveMaterials(
       }
     }
   }
+
+  // Mark interior air cells whose 4 cardinal neighbors are non-concrete for zero-gather linear stencil fast-path
+  const W = field.w;
+  const H = field.h;
+  const mat = field.material;
+  field.fastAir.fill(0);
+  for (let y = 1; y < H - 1; y++) {
+    const row = y * W;
+    for (let x = 1; x < W - 1; x++) {
+      const idx = row + x;
+      if (
+        mat[idx] === MAT_AIR &&
+        mat[idx - 1] !== MAT_CONCRETE &&
+        mat[idx + 1] !== MAT_CONCRETE &&
+        mat[idx - W] !== MAT_CONCRETE &&
+        mat[idx + W] !== MAT_CONCRETE
+      ) {
+        field.fastAir[idx] = 1;
+      }
+    }
+  }
 }
 
 /**
@@ -122,6 +150,8 @@ export function injectAcousticImpulse(
   const cy = Math.floor(arenaY / CELL_H);
   const r = Math.ceil(radiusCells);
   const target = owner === 0 ? field.curr0 : field.curr1;
+  if (owner === 0) field.ch0Active = true;
+  else field.ch1Active = true;
 
   for (let dy = -r; dy <= r; dy++) {
     const gy = cy + dy;
@@ -139,47 +169,50 @@ export function injectAcousticImpulse(
   }
 }
 
-function stepSingleChannel(
+function stepSingleChannelFast(
   curr: Float32Array,
   prev: Float32Array,
   next: Float32Array,
   mat: Uint8Array,
+  fastAir: Uint8Array,
   W: number,
   H: number
-): void {
+): boolean {
+  let maxAbs = 0;
+  // Interior air constants: c2 = 0.24, damp = 0.019 -> self = (2 - 0.019 - 4*0.24) = 1.021, prevC = 0.981
   for (let y = 1; y < H - 1; y++) {
     const row = y * W;
-    for (let x = 1; x < W - 1; x++) {
-      const idx = row + x;
-      const m = mat[idx];
-      if (m === MAT_CONCRETE) {
-        next[idx] = 0;
-        continue;
+    const end = row + W - 1;
+    for (let i = row + 1; i < end; i++) {
+      let val: number;
+      if (fastAir[i] === 1) {
+        val =
+          1.021 * curr[i] -
+          0.981 * prev[i] +
+          0.24 * (curr[i - 1] + curr[i + 1] + curr[i - W] + curr[i + W]);
+      } else {
+        const m = mat[i];
+        if (m === MAT_CONCRETE) {
+          next[i] = 0;
+          continue;
+        }
+        const u = curr[i];
+        const uL = mat[i - 1] === MAT_CONCRETE ? u : curr[i - 1];
+        const uR = mat[i + 1] === MAT_CONCRETE ? u : curr[i + 1];
+        const uU = mat[i - W] === MAT_CONCRETE ? u : curr[i - W];
+        const uD = mat[i + W] === MAT_CONCRETE ? u : curr[i + W];
+        const c2 = m === MAT_GLASS ? 0.11 : 0.24;
+        const damp = m === MAT_GLASS ? 0.045 : 0.019;
+        val = (2 - damp) * u - (1 - damp) * prev[i] + c2 * (uL + uR + uU + uD - 4 * u);
       }
-      const u = curr[idx];
-      const uL = mat[idx - 1] === MAT_CONCRETE ? u : curr[idx - 1];
-      const uR = mat[idx + 1] === MAT_CONCRETE ? u : curr[idx + 1];
-      const uU = mat[idx - W] === MAT_CONCRETE ? u : curr[idx - W];
-      const uD = mat[idx + W] === MAT_CONCRETE ? u : curr[idx + W];
-
-      const lap = uL + uR + uU + uD - 4 * u;
-      const c2 = m === MAT_GLASS ? 0.11 : 0.24;
-      const damp = m === MAT_GLASS ? 0.045 : 0.019;
-
-      let val = (2 - damp) * u - (1 - damp) * prev[idx] + c2 * lap;
       if (val > 4.5) val = 4.5;
       else if (val < -4.5) val = -4.5;
-      next[idx] = val;
+      next[i] = val;
+      const a = val < 0 ? -val : val;
+      if (a > maxAbs) maxAbs = a;
     }
   }
-  for (let x = 0; x < W; x++) {
-    next[x] = 0;
-    next[(H - 1) * W + x] = 0;
-  }
-  for (let y = 0; y < H; y++) {
-    next[y * W] = 0;
-    next[y * W + (W - 1)] = 0;
-  }
+  return maxAbs > 1e-4;
 }
 
 /**
@@ -194,64 +227,106 @@ export function stepAcousticWaveField(
   const W = field.w;
   const H = field.h;
   const mat = field.material;
+  const fastAir = field.fastAir;
   let backscatter = 0;
 
   const ex = enemyScatterPos ? Math.floor(enemyScatterPos.x / CELL_W) : -1;
   const ey = enemyScatterPos ? Math.floor(enemyScatterPos.y / CELL_H) : -1;
 
   for (let s = 0; s < substeps; s++) {
-    stepSingleChannel(field.curr0, field.prev0, field.next0, mat, W, H);
-    stepSingleChannel(field.curr1, field.prev1, field.next1, mat, W, H);
+    if (field.ch0Active) {
+      field.ch0Active = stepSingleChannelFast(field.curr0, field.prev0, field.next0, mat, fastAir, W, H);
+      const oldPrev0 = field.prev0;
+      field.prev0 = field.curr0;
+      field.curr0 = field.next0;
+      field.next0 = oldPrev0;
+      if (!field.ch0Active) {
+        field.curr0.fill(0);
+        field.prev0.fill(0);
+      }
+    }
+    if (field.ch1Active) {
+      field.ch1Active = stepSingleChannelFast(field.curr1, field.prev1, field.next1, mat, fastAir, W, H);
+      const oldPrev1 = field.prev1;
+      field.prev1 = field.curr1;
+      field.curr1 = field.next1;
+      field.next1 = oldPrev1;
+      if (!field.ch1Active) {
+        field.curr1.fill(0);
+        field.prev1.fill(0);
+      }
+    }
 
-    // Zero-GC buffer rotation
-    const oldPrev0 = field.prev0;
-    field.prev0 = field.curr0;
-    field.curr0 = field.next0;
-    field.next0 = oldPrev0;
-
-    const oldPrev1 = field.prev1;
-    field.prev1 = field.curr1;
-    field.curr1 = field.next1;
-    field.next1 = oldPrev1;
-
-    if (enemyScatterPos?.active && ex > 1 && ex < W - 2 && ey > 1 && ey < H - 2) {
+    if (enemyScatterPos?.active && field.ch0Active && ex > 1 && ex < W - 2 && ey > 1 && ey < H - 2) {
       const eIdx = ey * W + ex;
-      backscatter = Math.max(backscatter, Math.abs(field.curr0[eIdx]));
+      const av = field.curr0[eIdx];
+      const absV = av < 0 ? -av : av;
+      if (absV > backscatter) backscatter = absV;
     }
   }
 
   // Fuse channels for oscilloscope telemetry & exact constructive interference locus
-  let p1Sum = 0;
-  let p2Sum = 0;
-  let intSum = 0;
-  let maxInt = 0;
-  let maxIntIdx = -1;
-
-  const c0 = field.curr0;
-  const c1 = field.curr1;
   const comb = field.curr;
   const own = field.ownerField;
   const interf = field.interference;
   const n = W * H;
 
-  for (let i = 0; i < n; i++) {
-    const a0 = Math.abs(c0[i]);
-    const a1 = Math.abs(c1[i]);
-    const sum = a0 + a1;
-    comb[i] = sum;
-    if (sum > 1e-4) {
-      own[i] = (a0 - a1) / sum; // +1 pure P1 lime, -1 pure P2 crimson, 0 exact collision
-    } else {
-      own[i] = 0;
+  if (!field.ch0Active && !field.ch1Active) {
+    comb.fill(0);
+    interf.fill(0);
+    return {
+      enemyBackscatterEnergy: 0,
+      p1Energy: 0,
+      p2Energy: 0,
+      interferenceEnergy: 0,
+      interferencePeak: null,
+    };
+  }
+
+  let p1Sum = 0;
+  let p2Sum = 0;
+  let intSum = 0;
+  let maxInt = 0;
+  let maxIntIdx = -1;
+  const c0 = field.curr0;
+  const c1 = field.curr1;
+
+  if (field.ch0Active && !field.ch1Active) {
+    interf.fill(0);
+    for (let i = 0; i < n; i++) {
+      const v0 = c0[i];
+      const a0 = v0 < 0 ? -v0 : v0;
+      comb[i] = a0;
+      own[i] = a0 > 1e-4 ? 1 : 0;
+      p1Sum += a0;
     }
-    const prod = a0 * a1;
-    interf[i] = prod;
-    p1Sum += a0;
-    p2Sum += a1;
-    intSum += prod;
-    if (prod > maxInt) {
-      maxInt = prod;
-      maxIntIdx = i;
+  } else if (!field.ch0Active && field.ch1Active) {
+    interf.fill(0);
+    for (let i = 0; i < n; i++) {
+      const v1 = c1[i];
+      const a1 = v1 < 0 ? -v1 : v1;
+      comb[i] = a1;
+      own[i] = a1 > 1e-4 ? -1 : 0;
+      p2Sum += a1;
+    }
+  } else {
+    for (let i = 0; i < n; i++) {
+      const v0 = c0[i];
+      const v1 = c1[i];
+      const a0 = v0 < 0 ? -v0 : v0;
+      const a1 = v1 < 0 ? -v1 : v1;
+      const sum = a0 + a1;
+      comb[i] = sum;
+      own[i] = sum > 1e-4 ? (a0 - a1) / sum : 0;
+      const prod = a0 * a1;
+      interf[i] = prod;
+      p1Sum += a0;
+      p2Sum += a1;
+      intSum += prod;
+      if (prod > maxInt) {
+        maxInt = prod;
+        maxIntIdx = i;
+      }
     }
   }
 
