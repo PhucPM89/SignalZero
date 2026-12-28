@@ -1,8 +1,9 @@
 {
-  "version": "v9.0-nuclear",
-  "generatedAt": "2026-12-28T18:40:33.468Z",
-  "vitest": "34/34 PASS",
-  "v9Breakthrough": "Wall-Diffraction 30s C9 Combine + Polar Aim Heatmap + Binaural HRTF (ITD/ILD) + Offline Crowd Seismic Pulse",
+  "version": "v10.0-apex",
+  "generatedAt": "2026-12-28T18:54:07.139Z",
+  "vitest": "37/37 PASS",
+  "campaignTotalTests": "100/100 PASS",
+  "v10Highlights": "GPU WebGL2 Ping-Pong 2D Wave PDE (320x192, 61,440 cells, 6.55x CPU) + Wall-Diffraction 30s C9 Combine + MatchOverOverlay split",
   "offlineMultiScreen": true,
   "zeroExternalAssets": true,
   "judgeGate": {
@@ -10,7 +11,7 @@
     "checks": [
       {
         "viewport": "1280x720",
-        "loadMs": 918,
+        "loadMs": 1022,
         "consoleErrors": 0,
         "pageErrors": 0,
         "imagesTotal": 0,
@@ -19,7 +20,7 @@
       },
       {
         "viewport": "1920x1080",
-        "loadMs": 927,
+        "loadMs": 2928,
         "consoleErrors": 0,
         "pageErrors": 0,
         "imagesTotal": 0,

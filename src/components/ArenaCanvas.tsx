@@ -23,6 +23,7 @@ import {
 } from "../engine/timeReversal";
 import { castAcoustic3DFrame } from "../engine/raycaster3d";
 import { WebGLAcoustic3DRenderer } from "../engine/webglAcoustic3d";
+import { WebGL2WavePdeSolver } from "../engine/webglWavePde";
 import { computeAcousticCompass } from "../engine/acousticCompass";
 import { extractGhostReplay } from "../engine/ghostPathReplay";
 
@@ -58,6 +59,7 @@ export const ArenaCanvas: React.FC<Props> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastClientXRef = useRef<number | null>(null);
   const webgl3DRef = useRef<WebGLAcoustic3DRenderer | null>(null);
+  const gpuWaveRef = useRef<WebGL2WavePdeSolver | null>(null);
   const waveRef = useRef<{
     arenaId: string;
     shatteredKey: string;
@@ -362,6 +364,8 @@ export const ArenaCanvas: React.FC<Props> = ({
       off.width = WAVE_W;
       off.height = WAVE_H;
       const octx = off.getContext("2d");
+      if (!gpuWaveRef.current) gpuWaveRef.current = new WebGL2WavePdeSolver();
+      gpuWaveRef.current.uploadArenaMask(baseArena, state.shatteredWallIndices || []);
       waveRef.current = {
         arenaId: state.arenaId,
         shatteredKey: shKey,
@@ -382,18 +386,21 @@ export const ArenaCanvas: React.FC<Props> = ({
       wState.shatteredKey = shKey;
       rebuildWaveMaterials(wState.field, baseArena, state.shatteredWallIndices || []);
       syncTimeReversalMaterials(wState.trm, baseArena, state.shatteredWallIndices || []);
+      gpuWaveRef.current?.uploadArenaMask(baseArena, state.shatteredWallIndices || []);
     }
     if (trmTriggerSeq !== wState.lastTrmSeq) {
       wState.lastTrmSeq = trmTriggerSeq;
       triggerTimeReversalPlayback(wState.trm);
     }
-    // Inject newly spawned ripples into the owner's independent 2D PDE channel
+    // Inject newly spawned ripples into both CPU telemetry PDE & 320x192 GPU WebGL2 Ping-Pong PDE!
+    const gpuImpulses: Array<{ x: number; y: number; amp: number; owner: 0 | 1 }> = [];
     for (const rp of state.ripples) {
       if (!rp.isEcho && !wState.seenRippleIds.has(rp.id)) {
         wState.seenRippleIds.add(rp.id);
         if (wState.seenRippleIds.size > 200) wState.seenRippleIds.clear();
         const amp = rp.isShot ? 3.8 : rp.isVoice ? 3.4 : rp.isDecoy ? 2.4 : rp.maxRadius > 200 ? 2.7 : 1.75;
         injectAcousticImpulse(wState.field, rp.x, rp.y, amp, rp.owner, rp.isShot ? 3.1 : 2.3);
+        gpuImpulses.push({ x: rp.x, y: rp.y, amp: Math.min(2.0, amp * 0.52), owner: rp.owner });
       }
     }
     const waveTel = timeFrozen
@@ -419,7 +426,17 @@ export const ArenaCanvas: React.FC<Props> = ({
       if (wState.resonanceFlash.ttl <= 0) wState.resonanceFlash = null;
     }
 
-    if (wState.offscreen && wState.imgData) {
+    const gpuCanvas =
+      !timeFrozen && !wState.trm.active && gpuWaveRef.current?.isReady()
+        ? gpuWaveRef.current.stepAndRender(gpuImpulses, 2, blackout ? 0.92 : 0.78)
+        : null;
+    if (gpuCanvas) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(gpuCanvas, 0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+      ctx.restore();
+    } else if (wState.offscreen && wState.imgData) {
       const octx = wState.offscreen.getContext("2d");
       if (octx) {
         const px = wState.imgData.data;

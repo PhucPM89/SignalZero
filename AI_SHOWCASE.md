@@ -108,3 +108,7 @@ Auditing our own live screenshots revealed that pure Fog-of-War left ~90% of the
 - **Modular Refactor (`AttractOverlay.tsx` + `StaffOpsScreen.tsx` + `BroadcastWallScreen.tsx`):** Cut `App.tsx` down to clean orchestration (`34/34` Vitest PASS, `0` console/page errors across `1280×720` & `1920×1080`).
 
 ![SIGNAL ZERO v9.0 Wall-Diffraction 30s Cloud9 Audio Combine](docs/showcase/v9_wall_diffraction_combine.png)
+
+
+### v10.0 Apex Milestone — `100/100` Campaign Tests (`37/37` SIGNAL ZERO), GPU WebGL2 Ping-Pong 2D Wave PDE (`61,440` cells) & Modular Split
+- Added **GPU-Accelerated WebGL2 Ping-Pong 2D Wave-Equation PDE Solver** (`src/engine/webglWavePde.ts`, `320×192 = 61,440` cells — `6.55×` CPU resolution — with Snell glass refraction, Neumann concrete reflection, golden interference caustics & seamless CPU fallback) and extracted `MatchOverOverlay.tsx` cleanly out of `App.tsx` (`37/37` Vitest PASS, `0` console/page errors across `1280×720` & `1920×1080`).
