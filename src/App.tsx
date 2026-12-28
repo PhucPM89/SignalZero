@@ -24,6 +24,7 @@ import {
 import { ARENAS } from "./engine/arena";
 import { soundEngine } from "./engine/audio";
 import { computeProximityMeters } from "./engine/acousticCompass";
+import { extractGhostReplay } from "./engine/ghostPathReplay";
 import { pollBoothGamepads, pulseBoothRumble } from "./engine/gamepad";
 import { computeGhostAIInput, createInitialAIMemory, type PlayerInput } from "./engine/ai";
 import {
@@ -82,6 +83,7 @@ export default function App() {
   const [championGhost, setChampionGhost] = useState<ChampionGhostDNA>(() => loadChampionGhost());
   const [micEnabled, setMicEnabled] = useState<boolean>(false);
   const [blackoutMode, setBlackoutMode] = useState<boolean>(false);
+  const [fxOpen, setFxOpen] = useState<boolean>(false);
   const [prisms, setPrisms] = useState<AcousticPrism[]>([]);
   const [trmTriggerSeq, setTrmTriggerSeq] = useState<number>(0);
   const [fps3DMode, setFps3DMode] = useState<boolean>(false);
@@ -885,19 +887,6 @@ export default function App() {
           {fps3DMode ? "3D ON" : "3D [V]"}
         </button>
         <button
-          onClick={handleToggleMic}
-          className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-mono font-bold border inline-flex items-center gap-1.5 backdrop-blur-md transition ${
-            micEnabled
-              ? "bg-[#FACC15] border-[#FACC15] text-[#050608]"
-              : "bg-black/60 border-white/10 text-white/70 hover:text-white hover:border-white/30"
-          }`}
-          title="Microphone Voice-Sonar: talking exposes your location!"
-        >
-          {micEnabled ? <Mic className="w-3.5 h-3.5 animate-pulse" /> : <MicOff className="w-3.5 h-3.5" />}
-          {micEnabled ? `${Math.round(micLevel * 100)}%` : "Mic"}
-        </button>
-
-        <button
           onClick={() => setJudgeSplitView((v) => !v)}
           className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-mono font-bold border inline-flex items-center gap-1.5 backdrop-blur-md transition ${
             judgeSplitView
@@ -910,18 +899,37 @@ export default function App() {
           X-Ray PiP
         </button>
 
-        <button
-          onClick={() => setBlackoutMode((v) => !v)}
-          className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-mono font-bold border inline-flex items-center gap-1 backdrop-blur-md transition ${
-            blackoutMode
-              ? "bg-[#B9FF2C] border-[#B9FF2C] text-[#050608]"
-              : "bg-black/60 border-white/10 text-white/70 hover:text-white"
-          }`}
-          title="Crowd Event Override [B]: Blackout kills all flashlights ? pure 2D PDE Wave-Equation Echolocation!"
-        >
-          {blackoutMode ? "BLACKOUT: ON" : "Blackout [B]"}
-        </button>
-
+        <div className="relative">
+          <button
+            onClick={() => setFxOpen((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-mono font-bold border inline-flex items-center gap-1 backdrop-blur-md transition ${
+              micEnabled || blackoutMode
+                ? "bg-[#FACC15] border-[#FACC15] text-[#050608]"
+                : "bg-black/60 border-white/10 text-white/70 hover:text-white"
+            }`}
+            title="Booth Modifiers: Blackout [B] & Live Mic Voice-Sonar"
+          >
+            FX {micEnabled || blackoutMode ? "ON" : "▾"}
+          </button>
+          {fxOpen && (
+            <div className="absolute right-0 mt-1.5 w-44 rounded-lg bg-[#0A0D14]/95 border border-white/15 p-1.5 shadow-2xl flex flex-col gap-1 z-40">
+              <button
+                onClick={() => { setBlackoutMode((v) => !v); setFxOpen(false); }}
+                className="w-full text-left px-2.5 py-1.5 rounded text-[10.5px] font-mono hover:bg-white/10 text-white flex items-center justify-between"
+              >
+                <span>Blackout [B]</span>
+                <span className={blackoutMode ? "text-[#B9FF2C] font-bold" : "text-white/40"}>{blackoutMode ? "ON" : "OFF"}</span>
+              </button>
+              <button
+                onClick={() => { handleToggleMic(); setFxOpen(false); }}
+                className="w-full text-left px-2.5 py-1.5 rounded text-[10.5px] font-mono hover:bg-white/10 text-white flex items-center justify-between"
+              >
+                <span>Mic Sonar</span>
+                <span className={micEnabled ? "text-[#FACC15] font-bold" : "text-white/40"}>{micEnabled ? `${Math.round(micLevel * 100)}%` : "OFF"}</span>
+              </button>
+            </div>
+          )}
+        </div>
         <button
           onClick={() => window.open(`${window.location.pathname}?screen=broadcast`, "_blank")}
           className="px-2.5 py-1.5 rounded-full bg-[#FF2A5F]/90 hover:bg-[#FF2A5F] text-white text-[10.5px] font-mono font-bold inline-flex items-center gap-1 transition"
@@ -1088,6 +1096,7 @@ export default function App() {
             <span>WALLBANGS <strong className="text-white">{p0.wallbangs}</strong></span>
             <span>BLIND <strong className="text-white">{p0.blindKills}</strong></span>
             <span>BAITS <strong className="text-[#FACC15]">{p0.decoysBaited}</strong></span>
+            {(() => { const cm = extractGhostReplay(renderState.killcamBuffer).closestMeters; return cm !== null ? <span>CLOSEST <strong className="text-[#FF2A5F]">{cm.toFixed(1)}m</strong></span> : null; })()}
           </div>
           <div className="rounded-lg border border-white/10 bg-white/[0.04] px-6 py-3 mb-5 text-center">
             <div className="text-[10px] font-mono text-[#B9FF2C] tracking-widest uppercase">PLAYSTYLE DNA ARCHETYPE</div>
