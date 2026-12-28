@@ -1,13 +1,16 @@
-# JetBrains × Shift-Left Engineering Showcase — SIGNAL ZERO
+# AI-Powered Workflow Story — Building SIGNAL ZERO with JetBrains
 
-## Toolchain
-- **JetBrains WebStorm + JetBrains Air + Junie** guided by [`.junie/guidelines.md`](./.junie/guidelines.md), shared [`.idea/runConfigurations/`](./.idea/runConfigurations/), and [`qodana.yaml`](./qodana.yaml).
+> **"The crowd sees all. You hunt by sound."**
 
-## Shift-Left Verification Cycles
-1. **Cycle 1 — Pure 60Hz Deterministic Core Before UI:**
-   - Built `arena.ts`, `visibility.ts`, `ai.ts`, and `simulation.ts` completely decoupled from React DOM with zero `Math.random()` calls, pinning **9 Vitest physics & lockstep invariants** before writing a single UI screen.
-   - Caught an exact geometry range boundary on `nexus-grid` (`238px` solid elbow cover behind the `64px` pierceable glass baffle) during Shift-Left raycast testing.
-2. **Cycle 2 — Zero-Wi-Fi 3-Screen Booth OS (`BroadcastChannel`):**
-   - Designed for real convention floor realities (congested Wi-Fi, 60-second line turnover, staff queue control) by syncing `?screen=play`, `?screen=broadcast`, and `?screen=ops` locally at 20Hz via `BroadcastChannel` + `localStorage` persistence, plus a **Dual-Screen X-Ray Judge Mode** so async online judges feel the crowd dynamic on a single laptop monitor.
-3. **Cycle 3 — 100% Original Procedural WebAudio & Zero-Asset Guarantee:**
-   - Eliminated external asset/copyright/IP risks completely by generating every foley cue (footsteps, metal zones, decoy chirp, railgun crack, wallbang chime, victory chord) procedurally via `AudioContext` oscillators.
+## Which JetBrains Tools We Used & What Each One Did
+
+- **JetBrains WebStorm & Rider Workflow (`.idea/runConfigurations/`):** Developed, debugged, and ran the 60Hz deterministic TypeScript game engine, WebGL2 3D acoustic shader, Web Audio 3D stereo engine, and `21/21` automated physics tests.
+- **JetBrains Air & AI Coding Agent Junie (`.junie/guidelines.md`):** Drove rapid playtest-and-fix loops across controls, 3D camera aiming, soundwave shaders, and multi-screen offline booth sync (`?screen=broadcast` and `?screen=ops`).
+
+## How AI Accelerated Our Hardest Challenges
+
+1. **Real Soundwave Physics at 60fps:** Building a live soundwave simulation that bounces cleanly off concrete walls and frosted glass — in both 2D and real-time WebGL2 3D — normally takes weeks. With JetBrains + Junie, we built, stress-tested (1,000-tick zero-`NaN` fuzz test), and visually tuned it in hours.
+2. **Instant Control Fixes from Real Playtesting:** When playtesting revealed 3D mouse-turning felt inverted compared to 2D aiming, we used WebStorm + Junie to cleanly split true FPS pointer-lock steering from top-down aiming without breaking 2P local duels.
+3. **True Booth Reliability:** Automated Playwright browser audits tested every arena, control key, 3D countdown transition, and offline `BroadcastChannel` screen so the game resets cleanly between booth players with zero hiccups.
+
+*Full JetBrains project evidence is committed in [`.idea/`](./.idea/) and [`.junie/guidelines.md`](./.junie/guidelines.md).*
