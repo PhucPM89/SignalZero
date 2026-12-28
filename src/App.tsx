@@ -24,6 +24,7 @@ import {
 import { ARENAS } from "./engine/arena";
 import { soundEngine } from "./engine/audio";
 import { computeProximityMeters } from "./engine/acousticCompass";
+import { pollBoothGamepads, pulseBoothRumble } from "./engine/gamepad";
 import { computeGhostAIInput, createInitialAIMemory, type PlayerInput } from "./engine/ai";
 import {
   classifyPlaystyle,
@@ -360,28 +361,31 @@ export default function App() {
                 : p0.angle;
           }
 
+          const gp = pollBoothGamepads();
+          const gp0 = gp.p0;
           const inp0: PlayerInput = {
-            moveX: mx0,
-            moveY: my0,
-            aimAngle: aim0,
-            silent: keys.has("ShiftLeft"),
-            fire: pendingFire0Ref.current,
-            decoy: pendingDecoy0Ref.current,
+            moveX: gp0 && Math.abs(gp0.moveX ?? 0) > 0.05 ? (gp0.moveX ?? 0) : mx0,
+            moveY: gp0 && Math.abs(gp0.moveY ?? 0) > 0.05 ? (gp0.moveY ?? 0) : my0,
+            aimAngle: gp0?.aimAngle !== undefined ? gp0.aimAngle : aim0,
+            silent: keys.has("ShiftLeft") || Boolean(gp0?.silent),
+            fire: pendingFire0Ref.current || Boolean(gp0?.fire),
+            decoy: pendingDecoy0Ref.current || Boolean(gp0?.decoy),
           };
           pendingFire0Ref.current = false;
           pendingDecoy0Ref.current = false;
 
           let inp1: PlayerInput | null = null;
           if (st.mode === "2p-duel") {
+            const gp1 = gp.p1;
             const mx1 = (keys.has("ArrowRight") ? 1 : 0) - (keys.has("ArrowLeft") ? 1 : 0);
             const my1 = (keys.has("ArrowDown") ? 1 : 0) - (keys.has("ArrowUp") ? 1 : 0);
             inp1 = {
-              moveX: mx1,
-              moveY: my1,
-              aimAngle: mx1 !== 0 || my1 !== 0 ? Math.atan2(my1, mx1) : p1.angle,
-              silent: keys.has("ShiftRight"),
-              fire: pendingFire1Ref.current,
-              decoy: pendingDecoy1Ref.current,
+              moveX: gp1 && Math.abs(gp1.moveX ?? 0) > 0.05 ? (gp1.moveX ?? 0) : mx1,
+              moveY: gp1 && Math.abs(gp1.moveY ?? 0) > 0.05 ? (gp1.moveY ?? 0) : my1,
+              aimAngle: gp1?.aimAngle !== undefined ? gp1.aimAngle : (mx1 !== 0 || my1 !== 0 ? Math.atan2(my1, mx1) : p1.angle),
+              silent: keys.has("ShiftRight") || Boolean(gp1?.silent),
+              fire: pendingFire1Ref.current || Boolean(gp1?.fire),
+              decoy: pendingDecoy1Ref.current || Boolean(gp1?.decoy),
             };
             pendingFire1Ref.current = false;
             pendingDecoy1Ref.current = false;
@@ -402,6 +406,7 @@ export default function App() {
 
           for (const trig of st.pendingAudio) {
             soundEngine.play(trig);
+            if (trig.kind === "kill" || trig.kind === "wallbang") { pulseBoothRumble(0, 220, 0.9); pulseBoothRumble(1, 220, 0.9); } else if (trig.kind === "shot") { pulseBoothRumble(0, 95, 0.55); }
           }
         }
       }

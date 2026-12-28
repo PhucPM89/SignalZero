@@ -24,6 +24,7 @@ import {
 import { castAcoustic3DFrame } from "../engine/raycaster3d";
 import { WebGLAcoustic3DRenderer } from "../engine/webglAcoustic3d";
 import { computeAcousticCompass } from "../engine/acousticCompass";
+import { extractGhostReplay } from "../engine/ghostPathReplay";
 
 interface Props {
   state: MatchState;
@@ -312,6 +313,46 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.fillStyle = blackout ? "rgba(2, 2, 4, 0.97)" : "rgba(3, 3, 5, 0.93)";
       ctx.fill("evenodd");
       ctx.restore();
+    }
+
+    // 4b-ECHO. Neon Acoustic Wall-Echo Illumination (Zero Dead-Black Void — Sound Paints the Architecture!)
+    if (!xray) {
+      baseArena.walls.forEach((w, idx) => {
+        if (shatteredSet.has(idx)) return;
+        const cx = w.x + w.w * 0.5;
+        const cy = w.y + w.h * 0.5;
+        const halfDiag = Math.hypot(w.w, w.h) * 0.5;
+        let maxEcho = 0;
+        let hitColor = w.pierceable ? "56, 189, 248" : "0, 174, 255";
+        for (const r of state.ripples) {
+          const curR = (r.age / Math.max(0.01, r.maxAge)) * r.maxRadius;
+          const dist = Math.hypot(cx - r.x, cy - r.y);
+          const ringDelta = Math.abs(dist - curR);
+          if (ringDelta < halfDiag + 44) {
+            const fade = Math.max(0, 1 - r.age / r.maxAge);
+            const strength = fade * Math.max(0, 1 - ringDelta / (halfDiag + 44));
+            if (strength > maxEcho) {
+              maxEcho = strength;
+              hitColor = r.isDecoy
+                ? "250, 204, 21"
+                : r.owner === 0
+                ? "185, 255, 44"
+                : "255, 42, 95";
+            }
+          }
+        }
+        ctx.save();
+        // Crisp faint tactical wireframe outline so booth spectators always read arena geometry
+        const baseAlpha = w.pierceable ? 0.24 : 0.13;
+        ctx.strokeStyle = `rgba(${hitColor}, ${(baseAlpha + maxEcho * 0.78).toFixed(2)})`;
+        ctx.lineWidth = maxEcho > 0.18 ? 2.2 : 1.1;
+        if (maxEcho > 0.22) {
+          ctx.shadowBlur = 12 * maxEcho;
+          ctx.shadowColor = `rgb(${hitColor})`;
+        }
+        ctx.strokeRect(w.x, w.y, w.w, w.h);
+        ctx.restore();
+      });
     }
 
     // 4b-PDE. REAL-TIME 2D ACOUSTIC WAVE-EQUATION PDE INTERFERENCE FIELD (Diffracts around corners & bounces off concrete!)
@@ -1017,13 +1058,57 @@ export const ArenaCanvas: React.FC<Props> = ({
       }
     }
 
-    // 9. Swiss Editorial Corner Frame Tag (Killcam ONLY — avoids overlapping full-bleed floating HUD!)
+    // 9. LIGHTS-ON POST-ROUND GHOST-PATH REPLAY & NEAR-MISS REVEAL (Killcam Overlay!)
     if (isKillcam) {
+      const replay = extractGhostReplay(state.killcamBuffer, state.killcamPlaybackIdx);
+      const drawGhostTrail = (pts: Array<{ x: number; y: number }>, stroke: string) => {
+        if (pts.length < 2) return;
+        ctx.save();
+        ctx.beginPath();
+        pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([6, 4]);
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = stroke;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      };
+      drawGhostTrail(replay.p0Trail, "rgba(185, 255, 44, 0.85)");
+      drawGhostTrail(replay.p1Trail, "rgba(255, 42, 95, 0.85)");
+
+      // Stamp pulsing NEAR MISS rings where players brushed past each other unseen in the dark!
+      for (const nm of replay.nearMisses) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(nm.x, nm.y, 20, 0, Math.PI * 2);
+        ctx.strokeStyle = "#FACC15";
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "rgba(5, 6, 8, 0.9)";
+        const lbl = `⚡ ${nm.distMeters.toFixed(1)}m NEAR MISS`;
+        ctx.font = "800 9.5px 'JetBrains Mono', monospace";
+        const lw = ctx.measureText(lbl).width + 12;
+        ctx.fillRect(nm.x - lw / 2, nm.y - 34, lw, 16);
+        ctx.fillStyle = "#FACC15";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(lbl, nm.x, nm.y - 26);
+        ctx.restore();
+      }
+
       ctx.save();
-      const tag = "0.4x X-RAY KILLCAM";
+      const nmCount = replay.nearMisses.length;
+      const tag =
+        nmCount > 0
+          ? `LIGHTS ON · GHOST-PATH REPLAY · ${nmCount} NEAR MISS${nmCount > 1 ? "ES" : ""} IN THE DARK`
+          : "LIGHTS ON · 0.4x X-RAY GHOST-PATH REPLAY";
       ctx.font = "800 10.5px 'JetBrains Mono', monospace";
       const tw = ctx.measureText(tag).width + 20;
-      ctx.fillStyle = "rgba(6, 6, 8, 0.9)";
+      ctx.fillStyle = "rgba(6, 6, 8, 0.92)";
       ctx.fillRect(14, ARENA_HEIGHT - 36, tw, 22);
       ctx.fillStyle = "#FACC15";
       ctx.fillRect(14, ARENA_HEIGHT - 36, 3, 22);

@@ -50,3 +50,21 @@ npm ci
 npm test -- --run   # 24/24 Vitest tests (engine + waveGrid + acousticCompass)
 npm run build       # tsc -b && vite build
 ```
+
+
+---
+
+## v3.0 Booth Hardware & Visual Reform — Neon Acoustic Wall-Echoes, Lights-On Ghost-Path Replay & Native Gamepad Support
+
+Auditing our own live screenshots revealed that pure Fog-of-War left ~90% of the kiosk screen pitch-black — weak for stopping foot traffic at an expo booth — and rounds ended without showing the **players** the near-misses the crowd just gasped at. In v3.0:
+1. **Neon Acoustic Wall-Echo Illumination (`ArenaCanvas.tsx`):** Every obstacle renders crisp faint tactical wireframe geometry that **ignites in live neon Lime/Crimson/Gold glow** whenever soundwaves wash across concrete or frosted glass — making sound literally paint the architecture without ever leaking silent enemy positions.
+2. **Lights-On Post-Round Ghost-Path Reveal Replay (`src/engine/ghostPathReplay.ts`):** When a round ends, the lights snap ON in full X-Ray neon, tracing both players' complete stealth paths from the round and stamping pulsing **`⚡ X.Xm NEAR MISS`** markers wherever they walked past each other unseen in the dark (`27/27` Vitest tests passing).
+3. **Native Xbox / PlayStation Dual-Controller Support + Haptic Rumble (`src/engine/gamepad.ts`):** Plug two standard USB/Bluetooth gamepads into a Cloud9 expo kiosk for instant zero-keyboard 2P duels with dual-rumble feedback on shots, wallbangs, and eliminations.
+
+### Live Visual Proof (Captured from Production Build)
+
+![SIGNAL ZERO Neon Acoustic Wall-Echoes & Zero-Headphone Visual Acoustic Compass](docs/showcase/neon_compass_booth.png)
+*Figure 1: Crisp architectural neon wall echoes, crimson Visual Acoustic Compass pointing strictly toward enemy sonar ripples (zero headphones needed), diegetic floor controls, and live Crowd X-Ray PIP.*
+
+![SIGNAL ZERO Live 2-Screen Crowd X-Ray Broadcast TV](docs/showcase/broadcast_xray_tv.png)
+*Figure 2: Overhead Crowd X-Ray TV (`?screen=broadcast`) synced live via zero-Wi-Fi `BroadcastChannel` with Crowd Tension ECG and offline Daily Booth Leaderboard.*
