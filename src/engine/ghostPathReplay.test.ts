@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractGhostReplay } from "./ghostPathReplay";
+import { buildNearMissShowcaseReplay, extractGhostReplay } from "./ghostPathReplay";
 import { pollBoothGamepads } from "./gamepad";
 import type { KillcamFrame } from "./simulation";
 
@@ -43,5 +43,14 @@ describe("SIGNAL ZERO v3.0 Lights-On Ghost-Path Replay & Booth Gamepad", () => {
     expect(gp.connectedCount).toBe(0);
     expect(gp.p0).toBeNull();
     expect(gp.p1).toBeNull();
+  });
+
+  it("builds a deterministic 1-click 5s Near-Miss Showcase replay with < 1.5m crossing", () => {
+    const frames = buildNearMissShowcaseReplay();
+    expect(frames.length).toBe(130);
+    const summary = extractGhostReplay(frames);
+    expect(summary.nearMisses.length).toBeGreaterThanOrEqual(1);
+    expect(summary.closestMeters).not.toBeNull();
+    expect(summary.closestMeters!).toBeLessThan(1.5);
   });
 });

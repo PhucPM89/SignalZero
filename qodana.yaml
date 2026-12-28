@@ -1,8 +1,10 @@
 version: "1.0"
 linter: jetbrains/qodana-js:2025.2
 profile:
-  name: qodana.starter
+  name: qodana.recommended
 exclude:
   - name: All
     paths:
       - dist
+      - node_modules
+      - benchmarks

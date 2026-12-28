@@ -102,3 +102,38 @@ export function extractGhostReplay(
     closestMeters: Number.isFinite(minPx) ? Number((minPx / PX_PER_METER).toFixed(1)) : null,
   };
 }
+
+/**
+ * Generates a deterministic 130-frame choreographed Lights-On Ghost-Path Near-Miss Replay
+ * so judges can trigger and inspect the signature post-round booth reveal moment in 1 click!
+ */
+export function buildNearMissShowcaseReplay(): KillcamFrame[] {
+  const frames: KillcamFrame[] = [];
+  for (let i = 0; i < 130; i++) {
+    const t = i / 129;
+    // ACE sweeps lower-left -> center corridor -> upper flank
+    const p0x = 120 + t * 520;
+    const p0y = 360 - Math.sin(t * Math.PI * 1.15) * 145;
+    // GHOST-AI sweeps upper-right -> crosses right past ACE at t ~ 0.48 (~0.8m apart!) -> flanks right
+    const p1x = 840 - t * 500;
+    const p1y = 225 + Math.sin(t * Math.PI * 1.05) * 95;
+    const killed = i >= 116;
+    frames.push({
+      tick: i,
+      p0: { x: p0x, y: p0y, angle: Math.atan2(p1y - p0y, p1x - p0x), alive: true, silent: i > 40 && i < 80 },
+      p1: { x: p1x, y: p1y, angle: Math.atan2(p0y - p1y, p0x - p1x), alive: !killed, silent: i > 35 && i < 75 },
+      ripples:
+        i % 24 === 0
+          ? [{ x: p0x, y: p0y, owner: 0, r: 45 + (i % 60), alpha: 0.65, isDecoy: false, isShot: false }]
+          : i % 24 === 12
+          ? [{ x: p1x, y: p1y, owner: 1, r: 52 + (i % 50), alpha: 0.65, isDecoy: false, isShot: false }]
+          : [],
+      beams:
+        i >= 114
+          ? [{ x1: p0x, y1: p0y, x2: p1x, y2: p1y, owner: 0, alpha: Math.max(0.2, 1 - (i - 114) / 18), wallbanged: true }]
+          : [],
+      decoys: i > 70 && i < 110 ? [{ x: 460, y: 410, owner: 0 }] : [],
+    });
+  }
+  return frames;
+}

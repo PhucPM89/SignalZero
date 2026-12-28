@@ -74,3 +74,11 @@ Auditing our own live screenshots revealed that pure Fog-of-War left ~90% of the
 - Added offline-synced **King-of-the-Booth Win Streak** (`👑 KING OF THE BOOTH · VEX (2W STREAK)`) across Player Kiosk & Crowd X-Ray TV (`boothStore.ts` + `boothStreak.test.ts`), plus a high-tension crimson heartbeat danger vignette (`tensionScore >= 68`) for muted 100dB booth halls.
 
 ![SIGNAL ZERO Crowd Broadcast TV with King-of-the-Booth Win Streak](docs/showcase/king_of_booth_tv.png)
+
+
+### v6.0 Elevation — 1-Click Lights-On Near-Miss Demo, Touch Kiosk Controls & Qodana Gate (`30/30` Vitest PASS)
+- **1-Click `⚡ 5s Near-Miss Replay` on Attract Screen (`ghostPathReplay.ts` + `App.tsx`):** Judges and expo spectators can trigger a deterministic choreographed Lights-On Ghost-Path Reveal Replay immediately from the lobby, watching both stealth trails cross `1.5m` apart in the dark (`⚡ 1.5m NEAR MISS`) mirrored live on the Overhead Crowd X-Ray PIP.
+- **Auto-Detect Touch Controls (`src/components/TouchControls.tsx`):** Translucent virtual D-pad + `SNEAK` / `DECOY` / `FIRE` buttons appear automatically on tablets and touchscreen expo kiosks alongside keyboard and dual Xbox/PS5 gamepad support.
+- **JetBrains Quality Gate (`qodana.yaml` + `benchmarks/jetbrains_verification.json`):** `30/30` Vitest PASS, `0` console errors / `0` page errors across `1280×720` & `1920×1080`, 100% offline procedural WebAudio + BroadcastChannel multi-screen sync.
+
+![SIGNAL ZERO Lights-On Ghost-Path Near-Miss Reveal Replay](docs/showcase/nearmiss_replay.png)

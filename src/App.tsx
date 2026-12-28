@@ -24,7 +24,8 @@ import {
 import { ARENAS } from "./engine/arena";
 import { soundEngine } from "./engine/audio";
 import { computeProximityMeters } from "./engine/acousticCompass";
-import { extractGhostReplay } from "./engine/ghostPathReplay";
+import { buildNearMissShowcaseReplay, extractGhostReplay } from "./engine/ghostPathReplay";
+import { TouchControls } from "./components/TouchControls";
 import { pollBoothGamepads, pulseBoothRumble } from "./engine/gamepad";
 import { computeGhostAIInput, createInitialAIMemory, type PlayerInput } from "./engine/ai";
 import {
@@ -112,6 +113,7 @@ export default function App() {
 
   // Input refs (zero React re-render overhead per key event!)
   const keysRef = useRef<Set<string>>(new Set());
+  const touchMoveRef = useRef<{ x: number; y: number; silent: boolean }>({ x: 0, y: 0, silent: false });
   const mouseArenaRef = useRef<{ x: number; y: number }>({ x: 600, y: 300 });
   const pendingFire0Ref = useRef<boolean>(false);
   const pendingDecoy0Ref = useRef<boolean>(false);
@@ -145,6 +147,24 @@ export default function App() {
     stateRef.current = fresh;
     setRenderState({ ...fresh });
     broadcastBoothMessage({ type: "STATE_SNAPSHOT", snapshot: fresh });
+  };
+
+  const triggerNearMissDemo = () => {
+    const demoState = createMatchState(arenaId, "1p-ai", playerTag.trim() || "ACE", "GHOST-AI", "killcam");
+    demoState.killcamBuffer = buildNearMissShowcaseReplay();
+    demoState.killcamPlaybackIdx = 78;
+    demoState.phaseTimerSec = 6.5;
+    demoState.roundWinnerId = 0;
+    demoState.callout = {
+      id: 999,
+      headline: "LIGHTS ON · GHOST-PATH NEAR-MISS REPLAY",
+      subline: "Watch both stealth trails cross inches apart in the dark!",
+      tone: "amber",
+      age: 0,
+      maxAge: 5.2,
+    };
+    stateRef.current = demoState;
+    setRenderState({ ...demoState });
   };
 
   const resetToAttract = () => {
@@ -369,12 +389,13 @@ export default function App() {
           }
 
           const gp = pollBoothGamepads();
+          const tm = touchMoveRef.current;
           const gp0 = gp.p0;
           const inp0: PlayerInput = {
-            moveX: gp0 && Math.abs(gp0.moveX ?? 0) > 0.05 ? (gp0.moveX ?? 0) : mx0,
-            moveY: gp0 && Math.abs(gp0.moveY ?? 0) > 0.05 ? (gp0.moveY ?? 0) : my0,
+            moveX: gp0 && Math.abs(gp0.moveX ?? 0) > 0.05 ? (gp0.moveX ?? 0) : (tm.x !== 0 ? tm.x : mx0),
+            moveY: gp0 && Math.abs(gp0.moveY ?? 0) > 0.05 ? (gp0.moveY ?? 0) : (tm.y !== 0 ? tm.y : my0),
             aimAngle: gp0?.aimAngle !== undefined ? gp0.aimAngle : aim0,
-            silent: keys.has("ShiftLeft") || Boolean(gp0?.silent),
+            silent: keys.has("ShiftLeft") || Boolean(gp0?.silent) || tm.silent,
             fire: pendingFire0Ref.current || Boolean(gp0?.fire),
             decoy: pendingDecoy0Ref.current || Boolean(gp0?.decoy),
           };
@@ -1001,6 +1022,15 @@ export default function App() {
         </div>
       )}
 
+      {renderState.phase === "playing" && (
+        <TouchControls
+          onMoveChange={(dx, dy) => { touchMoveRef.current.x = dx; touchMoveRef.current.y = dy; }}
+          onFire={() => { pendingFire0Ref.current = true; }}
+          onDecoy={() => { pendingDecoy0Ref.current = true; }}
+          onSneakChange={(active) => { touchMoveRef.current.silent = active; }}
+        />
+      )}
+
       {/* CINEMATIC FULL-SCREEN ATTRACT TITLE OVERLAY (DIRECTLY OVER LIVE AI DUEL!) */}
       {renderState.phase === "attract" && (
         <div className="fixed inset-0 z-30 bg-gradient-to-t from-[#050608]/95 via-[#050608]/68 to-[#050608]/55 backdrop-blur-[2px] flex flex-col items-center justify-center px-6 text-center">
@@ -1065,6 +1095,13 @@ export default function App() {
               className="px-5 py-2.5 rounded-full bg-[#FF2A5F] hover:bg-[#E11D48] text-white font-display text-lg font-bold tracking-wider uppercase inline-flex items-center gap-2 transition"
             >
               <Users className="w-4 h-4" /> 2P Booth Duel
+            </button>
+            <button
+              onClick={triggerNearMissDemo}
+              className="px-4 py-2.5 rounded-full bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/60 text-amber-300 font-mono text-xs font-bold inline-flex items-center gap-1.5 transition"
+              title="Preview the post-round Lights-On Ghost-Path Near-Miss Reveal Replay in 1 click"
+            >
+              <Zap className="w-3.5 h-3.5" /> 5s Near-Miss Replay
             </button>
           </div>
 
