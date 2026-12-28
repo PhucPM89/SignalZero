@@ -100,3 +100,11 @@ Auditing our own live screenshots revealed that pure Fog-of-War left ~90% of the
 - **Judge Gate v8.0 (`benchmarks/jetbrains_verification.json`):** `34/34` Vitest PASS, `0` console/page errors across `1280×720` & `1920×1080`.
 
 ![SIGNAL ZERO v8.0 30s Cloud9 Pro Audio-Flick Combine with Binaural HRTF](docs/showcase/v8_c9_audio_combine.png)
+
+
+### v9.0 Paradigm-Shift — Wall-Diffraction 30s Combine, Polar Aim Heatmap, Offline Crowd Seismic Pulse & Monolith Split (`34/34` Vitest PASS)
+- **Wall-Diffraction 30s C9 Combine (`CombineOverlay.tsx`):** Added architectural Acoustic Glass & Steel reflectors that ignite in live Cloud9 Sky-Blue/Crimson neon when binaural soundwaves strike them, with `+120` Glass Wallbang bonuses and a post-run **Polar Aim Error Heatmap SVG**.
+- **Offline Stadium Crowd Seismic Pulse (`boothStore.ts` + `BroadcastWallScreen.tsx`):** Overhead Crowd TV can trigger zero-Wi-Fi `CROWD_SEISMIC_PULSE` stadium tremors across arena steel plates via `BroadcastChannel`.
+- **Modular Refactor (`AttractOverlay.tsx` + `StaffOpsScreen.tsx` + `BroadcastWallScreen.tsx`):** Cut `App.tsx` down to clean orchestration (`34/34` Vitest PASS, `0` console/page errors across `1280×720` & `1920×1080`).
+
+![SIGNAL ZERO v9.0 Wall-Diffraction 30s Cloud9 Audio Combine](docs/showcase/v9_wall_diffraction_combine.png)

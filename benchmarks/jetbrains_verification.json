@@ -1,8 +1,8 @@
 {
-  "version": "v8.0-frontier",
-  "generatedAt": "2026-12-28T18:20:02.540Z",
+  "version": "v9.0-nuclear",
+  "generatedAt": "2026-12-28T18:40:33.468Z",
   "vitest": "34/34 PASS",
-  "frontierBreakthroughs": "Live 60fps 2D PDE Caustics + Auto Fink Time-Reversal Wave Killcam + Binaural HRTF (ITD/ILD) + 30s C9 Pro Audio-Flick Combine",
+  "v9Breakthrough": "Wall-Diffraction 30s C9 Combine + Polar Aim Heatmap + Binaural HRTF (ITD/ILD) + Offline Crowd Seismic Pulse",
   "offlineMultiScreen": true,
   "zeroExternalAssets": true,
   "judgeGate": {
@@ -10,7 +10,7 @@
     "checks": [
       {
         "viewport": "1280x720",
-        "loadMs": 913,
+        "loadMs": 918,
         "consoleErrors": 0,
         "pageErrors": 0,
         "imagesTotal": 0,
@@ -19,7 +19,7 @@
       },
       {
         "viewport": "1920x1080",
-        "loadMs": 933,
+        "loadMs": 927,
         "consoleErrors": 0,
         "pageErrors": 0,
         "imagesTotal": 0,

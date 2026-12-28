@@ -1,9 +1,9 @@
 import React from "react";
-import { Activity, Radio, Trophy } from "lucide-react";
+import { Activity, Radio, Trophy, Zap } from "lucide-react";
 import { ArenaCanvas } from "./ArenaCanvas";
 import { computeProximityMeters } from "../engine/acousticCompass";
 import type { MatchState } from "../engine/simulation";
-import type { BoothStreak, LeaderboardEntry } from "../booth/boothStore";
+import { broadcastBoothMessage, type BoothStreak, type LeaderboardEntry } from "../booth/boothStore";
 
 interface Props {
   renderState: MatchState;
@@ -50,6 +50,13 @@ export const BroadcastWallScreen: React.FC<Props> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => broadcastBoothMessage({ type: "CROWD_SEISMIC_PULSE", intensity: 1.0 })}
+            className="px-3 py-1.5 rounded-lg bg-amber-400/20 border border-amber-400/60 text-amber-200 text-xs font-mono font-bold hover:bg-amber-400/35 inline-flex items-center gap-1.5"
+            title="Trigger an offline Stadium Crowd Roar Seismic Pulse across all arena steel plates"
+          >
+            <Zap className="w-3.5 h-3.5" /> Crowd Seismic Pulse
+          </button>
           <button
             onClick={() => onSwitchScreen("play")}
             className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-slate-200 hover:border-[#00AEEF]"

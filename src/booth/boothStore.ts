@@ -129,7 +129,8 @@ export type BoothMessage =
   | { type: "QUEUE_SYNC"; queue: QueueEntry[] }
   | { type: "STREAK_SYNC"; streak: BoothStreak }
   | { type: "OPS_START_MATCH"; tag: string; mode: "1p-ai" | "ghost-boss" | "2p-duel"; arenaId: string }
-  | { type: "OPS_RESET_ATTRACT" };
+  | { type: "OPS_RESET_ATTRACT" }
+  | { type: "CROWD_SEISMIC_PULSE"; intensity: number };
 
 let sharedChannel: BroadcastChannel | null = null;
 function getChannel(): BroadcastChannel | null {

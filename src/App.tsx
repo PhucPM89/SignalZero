@@ -29,6 +29,7 @@ import { TouchControls } from "./components/TouchControls";
 import { BroadcastWallScreen } from "./components/BroadcastWallScreen";
 import { StaffOpsScreen } from "./components/StaffOpsScreen";
 import { CombineOverlay } from "./components/CombineOverlay";
+import { AttractOverlay } from "./components/AttractOverlay";
 import {
   computeAngularErrorDeg,
   computeMouseOnlyVector,
@@ -321,6 +322,26 @@ export default function App() {
       }
       if (screen === "play" && msg.type === "OPS_RESET_ATTRACT") {
         resetToAttract();
+      }
+      if (screen === "play" && msg.type === "CROWD_SEISMIC_PULSE") {
+        const st = stateRef.current;
+        const ar = ARENAS.find((a) => a.id === st.arenaId) || ARENAS[0];
+        for (const mz of ar.metalZones) {
+          st.ripples.push({
+            id: st.nextEntityId++,
+            owner: 1,
+            x: mz.x + mz.w / 2,
+            y: mz.y + mz.h / 2,
+            age: 0,
+            maxAge: 1.4,
+            maxRadius: 340,
+            isDecoy: true,
+            isShot: false,
+            isVoice: true,
+          });
+        }
+        st.shakePower = Math.max(st.shakePower, 9);
+        soundEngine.play({ kind: "metal_step" });
       }
     });
   }, [screen, arenaId, playerTag]);
@@ -844,117 +865,25 @@ export default function App() {
         />
       )}
 
-      {/* CINEMATIC FULL-SCREEN ATTRACT TITLE OVERLAY (DIRECTLY OVER LIVE AI DUEL!) */}
+      {/* CINEMATIC FULL-SCREEN ATTRACT TITLE OVERLAY (MODULAR) */}
       {renderState.phase === "attract" && (
-        <div className="fixed inset-0 z-30 bg-gradient-to-t from-[#050608]/95 via-[#050608]/68 to-[#050608]/55 backdrop-blur-[2px] flex flex-col items-center justify-center px-6 text-center">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#00AEEF]/15 border border-[#00AEEF]/45 text-[10.5px] font-mono font-bold tracking-[0.2em] text-[#7AD6FF] uppercase mb-3">
-            <span>CLOUD9 × JETBRAINS EXPO BOOTH</span>
-            <span className="text-white/35">·</span>
-            <span className="text-[#B9FF2C]">60s AUDIO-FLICK DUEL</span>
-          </div>
-          <h2 className="font-display text-6xl sm:text-8xl font-black tracking-tight text-white leading-[0.92] uppercase mb-4">
-            THE CROWD SEES <span className="text-[#B9FF2C]">ALL</span>.<br />
-            YOU HUNT BY <span className="text-[#FF2A5F]">SOUND</span>.
-          </h2>
-          <p className="text-sm text-white/70 max-w-lg mb-7 leading-relaxed">
-            Every sprint sends wall-bouncing <strong className="text-white">Sonar Echoes</strong>. Hold{" "}
-            <strong className="text-white">SHIFT</strong> to move silently, throw{" "}
-            <strong className="text-[#FACC15]">Decoys (E/RMB)</strong>, and shatter frosted acoustic glass with{" "}
-            <strong className="text-[#FF2A5F]">Wallbangs</strong>.
-          </p>
-
-          {/* Instant Booth Control Mode Toggle (Zero-Tutorial 1-Hand Mouse vs Classic WASD) */}
-          <div className="flex items-center justify-center gap-2 mb-3">
-            <button
-              onClick={() => { setOneHandMode(true); oneHandModeRef.current = true; }}
-              className={`px-3.5 py-1 rounded-full text-[11px] font-mono font-bold border ${oneHandMode ? "bg-[#00AEEF] border-[#00AEEF] text-[#050608]" : "bg-[#111520] border-white/30 text-white hover:border-white/60"}`}
-            >
-              1-HAND MOUSE ONLY (ZERO TUTORIAL)
-            </button>
-            <button
-              onClick={() => { setOneHandMode(false); oneHandModeRef.current = false; }}
-              className={`px-3.5 py-1 rounded-full text-[11px] font-mono font-bold border ${!oneHandMode ? "bg-[#B9FF2C] border-[#B9FF2C] text-[#050608]" : "bg-[#111520] border-white/30 text-white hover:border-white/60"}`}
-            >
-              WASD + MOUSE / GAMEPAD
-            </button>
-          </div>
-          {/* Clean Arena Pills */}
-          <div className="flex flex-wrap justify-center gap-2 mb-6">
-            {ARENAS.map((a) => (
-              <button
-                key={a.id}
-                onClick={() => {
-                  setArenaId(a.id);
-                  stateRef.current = createMatchState(a.id, "1p-ai", "ALPHA", "GHOST-AI", "attract");
-                  setRenderState({ ...stateRef.current });
-                }}
-                className={`px-4 py-1.5 rounded-full text-xs font-mono border transition ${
-                  arenaId === a.id
-                    ? "bg-white border-white text-[#050608] font-bold"
-                    : "bg-black/50 border-white/15 text-white/65 hover:text-white"
-                }`}
-              >
-                {a.name}
-              </button>
-            ))}
-          </div>
-
-          {/* Primary Arcade CTA Row */}
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <input
-              value={playerTag}
-              onChange={(e) => setPlayerTag(e.target.value.toUpperCase().slice(0, 3))}
-              aria-label="Player 3-letter arcade tag"
-              className="w-20 text-center bg-black/70 border border-white/25 rounded-full py-2.5 text-sm font-mono font-black tracking-widest text-[#B9FF2C] uppercase outline-none focus:border-[#B9FF2C]"
-            />
-            <button
-              onClick={() => startMatch("1p-ai", arenaId)}
-              className="px-7 py-2.5 rounded-full bg-[#B9FF2C] hover:bg-[#CEFF62] text-[#050608] font-display text-lg font-black tracking-wider uppercase inline-flex items-center gap-2 shadow-[0_0_32px_rgba(185,255,44,0.28)] transition"
-            >
-              <Play className="w-4 h-4 fill-[#050608]" /> Play 1P vs AI
-            </button>
-            <button
-              onClick={() => startMatch("ghost-boss", arenaId)}
-              className="px-5 py-2.5 rounded-full bg-black/65 hover:bg-white/10 border border-[#FACC15]/70 text-[#FACC15] font-display text-lg font-bold tracking-wider uppercase inline-flex items-center gap-2 transition"
-              title={`Fight the recorded DNA clone of reigning #1 champion ${championGhost.tag}`}
-            >
-              <Ghost className="w-4 h-4" /> Beat #{championGhost.tag}
-            </button>
-            <button
-              onClick={() => startMatch("2p-duel", arenaId)}
-              className="px-5 py-2.5 rounded-full bg-[#FF2A5F] hover:bg-[#E11D48] text-white font-display text-lg font-bold tracking-wider uppercase inline-flex items-center gap-2 transition"
-            >
-              <Users className="w-4 h-4" /> 2P Booth Duel
-            </button>
-            <button
-              onClick={triggerNearMissDemo}
-              className="px-4 py-2.5 rounded-full bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/60 text-amber-300 font-mono text-xs font-bold inline-flex items-center gap-1.5 transition"
-              title="Preview the post-round Lights-On Ghost-Path Near-Miss Reveal Replay in 1 click"
-            >
-              <Zap className="w-3.5 h-3.5" /> 5s Near-Miss Replay
-            </button>
-            <button
-              onClick={() => setCombineOpen(true)}
-              className="px-4 py-2.5 rounded-full bg-[#00AEEF]/20 hover:bg-[#00AEEF]/35 border border-[#00AEEF]/70 text-[#7AD6FF] font-mono text-xs font-bold inline-flex items-center gap-1.5 transition"
-              title="Run the 30-Second Cloud9 Pro Audio-Flick Combine Drill (Binaural HRTF + 1-Hand Mouse)"
-            >
-              <Radio className="w-3.5 h-3.5" /> 30s C9 Combine
-            </button>
-          </div>
-
-          {/* Minimal Floating Top-3 Leaderboard Strip at Bottom */}
-          <div className="fixed bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-6 px-5 py-2 rounded-full bg-black/65 backdrop-blur-md border border-white/10 font-mono text-[11px] text-white/60">
-            <span className="text-[#B9FF2C] font-bold flex items-center gap-1.5">
-              <Trophy className="w-3.5 h-3.5" /> BOOTH TOP 3
-            </span>
-            {leaderboard.slice(0, 3).map((r, i) => (
-              <span key={r.id}>
-                0{i + 1} <strong className="text-white">{r.tag}</strong>{" "}
-                <span className="text-[#B9FF2C]">{r.score}</span>
-              </span>
-            ))}
-          </div>
-        </div>
+        <AttractOverlay
+          arenaId={arenaId}
+          playerTag={playerTag}
+          oneHandMode={oneHandMode}
+          championGhost={championGhost}
+          leaderboard={leaderboard}
+          onSelectArena={(id) => {
+            setArenaId(id);
+            stateRef.current = createMatchState(id, "1p-ai", "ALPHA", "GHOST-AI", "attract");
+            setRenderState({ ...stateRef.current });
+          }}
+          onChangeTag={setPlayerTag}
+          onSetOneHandMode={(v) => { setOneHandMode(v); oneHandModeRef.current = v; }}
+          onStartMatch={(mode) => startMatch(mode, arenaId)}
+          onTriggerNearMissDemo={triggerNearMissDemo}
+          onOpenCombine={() => setCombineOpen(true)}
+        />
       )}
 
       {combineOpen && <CombineOverlay playerTag={playerTag || "ACE"} onClose={() => setCombineOpen(false)} />}
