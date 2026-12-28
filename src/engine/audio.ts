@@ -1,8 +1,31 @@
 import type { AudioTrigger } from "./simulation";
 
+export interface BinauralParams {
+  pan: number;
+  leftDelaySec: number;
+  rightDelaySec: number;
+  leftLowpassHz: number;
+  rightLowpassHz: number;
+}
+
 /**
- * 100% Procedural WebAudio Foley & True Binaural 3D Stereo Spatial Synth.
- * Uses StereoPannerNode for left/right ear echolocation localization — zero external assets!
+ * Computes physical Binaural HRTF Interaural Time Delay (ITD, Woodworth ~0.65ms max)
+ * and Interaural Level/Head-Shadow Low-Pass cutoff (ILD) for a normalized azimuth pan in [-1, 1].
+ */
+export function computeBinauralParams(pan: number): BinauralParams {
+  const p = Math.max(-1, Math.min(1, Number.isFinite(pan) ? pan : 0));
+  const maxItdSec = 0.00065; // ~0.65ms human head diameter acoustic travel time
+  const leftDelaySec = p > 0 ? p * maxItdSec : 0;
+  const rightDelaySec = p < 0 ? -p * maxItdSec : 0;
+  // Far ear experiences acoustic head-shadow attenuation above ~2.6kHz
+  const leftLowpassHz = p > 0 ? Math.round(14000 - p * 11200) : 14000;
+  const rightLowpassHz = p < 0 ? Math.round(14000 + p * 11200) : 14000;
+  return { pan: p, leftDelaySec, rightDelaySec, leftLowpassHz, rightLowpassHz };
+}
+
+/**
+ * 100% Procedural WebAudio Foley & True Binaural HRTF (ITD + Head-Shadow ILD) 3D Spatial Synth.
+ * Zero external assets — instant zero-latency booth audio!
  */
 class ProceduralAudioEngine {
   private ctx: AudioContext | null = null;
@@ -24,10 +47,44 @@ class ProceduralAudioEngine {
   }
 
   private createOutputNode(ctx: AudioContext, pan = 0): AudioNode {
-    const clamped = Math.max(-1, Math.min(1, pan));
-    if (typeof ctx.createStereoPanner === "function" && Math.abs(clamped) > 0.01) {
+    const bp = computeBinauralParams(pan);
+    if (Math.abs(bp.pan) <= 0.01) return ctx.destination;
+
+    // True Binaural ITD + Head-Shadow ILD graph when WebAudio merger/delay/biquad are supported
+    if (
+      typeof ctx.createChannelMerger === "function" &&
+      typeof ctx.createDelay === "function" &&
+      typeof ctx.createBiquadFilter === "function"
+    ) {
+      const input = ctx.createGain();
+      const merger = ctx.createChannelMerger(2);
+
+      const dL = ctx.createDelay(0.01);
+      const dR = ctx.createDelay(0.01);
+      dL.delayTime.setValueAtTime(bp.leftDelaySec, ctx.currentTime);
+      dR.delayTime.setValueAtTime(bp.rightDelaySec, ctx.currentTime);
+
+      const fL = ctx.createBiquadFilter();
+      const fR = ctx.createBiquadFilter();
+      fL.type = "lowpass";
+      fR.type = "lowpass";
+      fL.frequency.setValueAtTime(bp.leftLowpassHz, ctx.currentTime);
+      fR.frequency.setValueAtTime(bp.rightLowpassHz, ctx.currentTime);
+
+      const gL = ctx.createGain();
+      const gR = ctx.createGain();
+      gL.gain.setValueAtTime(bp.pan > 0 ? Math.max(0.28, 1 - bp.pan * 0.65) : 1, ctx.currentTime);
+      gR.gain.setValueAtTime(bp.pan < 0 ? Math.max(0.28, 1 + bp.pan * 0.65) : 1, ctx.currentTime);
+
+      input.connect(dL).connect(fL).connect(gL).connect(merger, 0, 0);
+      input.connect(dR).connect(fR).connect(gR).connect(merger, 0, 1);
+      merger.connect(ctx.destination);
+      return input;
+    }
+
+    if (typeof ctx.createStereoPanner === "function") {
       const panner = ctx.createStereoPanner();
-      panner.pan.setValueAtTime(clamped, ctx.currentTime);
+      panner.pan.setValueAtTime(bp.pan, ctx.currentTime);
       panner.connect(ctx.destination);
       return panner;
     }

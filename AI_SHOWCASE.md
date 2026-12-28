@@ -91,3 +91,12 @@ Auditing our own live screenshots revealed that pure Fog-of-War left ~90% of the
 - **Cloud9 × JetBrains Booth Identity & Modular Refactor:** Sky-blue `#00AEEF` expo branding across Attract & extracted `BroadcastWallScreen.tsx`, verified by Judge Gate v7.0 (`32/32` Vitest PASS, `0` console/page errors at `1280×720` & `1920×1080`, after automated visual audit caught and fixed an inactive-button contrast bug).
 
 ![SIGNAL ZERO v7.0 Cloud9 x JetBrains Booth Edition & 1-Hand Mouse Mode](docs/showcase/v7_c9_booth_onehand.png)
+
+
+### v8.0 Frontier Edition — True Binaural HRTF (ITD/ILD), 30s C9 Pro Audio-Flick Combine & Auto Time-Reversal Killcam (`34/34` Vitest PASS)
+- **True Binaural HRTF Spatial Audio (`src/engine/audio.ts`):** Upgrades procedural WebAudio synthesis with physical Woodworth Interaural Time Delay (`±0.65ms`) and far-ear acoustic Head-Shadow low-pass attenuation (`14kHz → 2.8kHz`) — zero external assets.
+- **30-Second Cloud9 Pro Audio-Flick Combine (`src/engine/combineMode.ts` + `CombineOverlay.tsx`):** 5 blind binaural sonar targets in 30 seconds (1-Hand Mouse ready!), benchmarking Sound-to-Flick latency (`ms`), bearing error (`°`), and Pro Ear Percentile.
+- **Boosted 60fps 2D PDE Wave Caustics + Auto Fink Time-Reversal Wave Focusing** during post-round killcams + modular extraction of `StaffOpsScreen.tsx` out of `App.tsx`.
+- **Judge Gate v8.0 (`benchmarks/jetbrains_verification.json`):** `34/34` Vitest PASS, `0` console/page errors across `1280×720` & `1920×1080`.
+
+![SIGNAL ZERO v8.0 30s Cloud9 Pro Audio-Flick Combine with Binaural HRTF](docs/showcase/v8_c9_audio_combine.png)

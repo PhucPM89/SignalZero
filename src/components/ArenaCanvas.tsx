@@ -456,7 +456,7 @@ export const ArenaCanvas: React.FC<Props> = ({
             px[o + 2] = Math.round(bC * (1 - trMix) + 255 * trMix);
             px[o + 3] = Math.min(
               215,
-              Math.round(crest * (blackout ? 165 : 125) + inter * 85 + trE * 175)
+              Math.round(crest * (blackout ? 210 : 165) + inter * 115 + trE * 205)
             );
           }
         }
