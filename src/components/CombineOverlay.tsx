@@ -132,7 +132,7 @@ export const CombineOverlay: React.FC<Props> = ({ playerTag, onClose }) => {
   const waveRadius = 18 + pulseAge * 175;
 
   return (
-    <div className="fixed inset-0 z-40 bg-[#050811]/95 backdrop-blur-md flex flex-col items-center justify-center p-4">
+    <div className="fixed inset-0 z-40 bg-[#050811]/95 flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-4xl space-y-3">
         <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#0B101C] border border-[#00AEEF]/40 font-mono">
           <div className="flex items-center gap-2.5">
@@ -276,7 +276,7 @@ export const CombineOverlay: React.FC<Props> = ({ playerTag, onClose }) => {
           )}
 
           {summary && (
-            <div className="absolute inset-0 bg-[#050811]/92 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center space-y-3">
+            <div className="absolute inset-0 bg-[#050811]/92 flex flex-col items-center justify-center p-6 text-center space-y-3">
               <Award className="w-9 h-9 text-[#00AEEF]" />
               <div className="font-mono text-xs text-[#7AD6FF] tracking-[0.25em] uppercase">
                 CLOUD9 PRO AUDIO-FLICK COMBINE COMPLETE

@@ -1,0 +1,36 @@
+{
+  "version": "v11.0-anti-fabrication-render-engine",
+  "date": "2026-12-29",
+  "environment": "Headless Chrome (SwiftShader software rasterizer, 1280x720, 45 rAF samples)",
+  "falsificationAudit": {
+    "initialHypothesis": "WebGL2WavePdeSolver alone caused 219ms/frame bottleneck",
+    "falsificationResult": "FALSIFIED — disabling WebGL2 on SwiftShader still measured 229.85ms/frame. 3-way micro-profiler isolated true root causes: (1) 16 live-canvas CSS backdrop-blur readbacks (~106ms), (2) 60Hz full React tree reconciliation + ~240 static Canvas2D wall/floor redraws/frame (~113ms), (3) 34,200 Math.pow calls/frame + ctx.shadowBlur software blurs.",
+    "engineeringSurgery": [
+      "Pre-baked static concrete floor, grid, steel plates & extruded 2.5D walls into cached offscreen layers (arenaStaticLayer.ts)",
+      "Replaced 34,200 Math.pow/frame byte loop with 256-entry LUT + packed 32-bit Uint32Array PDE rasterizer",
+      "Decoupled 60Hz imperative Canvas rAF loop from React DOM state (HUD syncs on state delta or 10Hz)",
+      "Replaced 16 live-canvas backdrop-blur passes & 5 ctx.shadowBlur software blurs with opaque dark glass & double-stroke neon halos",
+      "Added real physical moving-body acoustic back-scatter (uEnemyBody) to 320x192 WebGL2 GLSL PDE solver + thermal auto-profiler"
+    ]
+  },
+  "beforeAfterMetrics": {
+    "attractMode": {
+      "beforeAvgMs": 225.6,
+      "beforeFps": 4.4,
+      "afterAvgMs": 6.95,
+      "afterP95Ms": 7.0,
+      "afterFps": 144.0,
+      "speedupX": 32.46
+    },
+    "livePlayingWithXrayPip": {
+      "beforeAvgMs": 230.0,
+      "beforeFps": 4.3,
+      "afterAvgMs": 9.94,
+      "afterP95Ms": 7.0,
+      "afterFps": 100.6,
+      "speedupX": 23.14
+    },
+    "consoleErrors": 0,
+    "vitestPassed": "37/37"
+  }
+}

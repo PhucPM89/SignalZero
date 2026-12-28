@@ -26,6 +26,11 @@ import { WebGLAcoustic3DRenderer } from "../engine/webglAcoustic3d";
 import { WebGL2WavePdeSolver } from "../engine/webglWavePde";
 import { computeAcousticCompass } from "../engine/acousticCompass";
 import { extractGhostReplay } from "../engine/ghostPathReplay";
+import {
+  bakeStaticArenaLayers,
+  rasterizePdeToUint32,
+  type BakedArenaLayers,
+} from "../engine/arenaStaticLayer";
 
 interface Props {
   state: MatchState;
@@ -35,6 +40,7 @@ interface Props {
   timeFrozen?: boolean;
   prisms?: AcousticPrism[];
   trmTriggerSeq?: number;
+  drawHandleRef?: React.MutableRefObject<((st: MatchState) => void) | null>;
   onMouseAim?: (arenaX: number, arenaY: number) => void;
   onMouseDelta3D?: (deltaX: number) => void;
   onMouseFire?: () => void;
@@ -50,6 +56,7 @@ export const ArenaCanvas: React.FC<Props> = ({
   timeFrozen = false,
   prisms = [],
   trmTriggerSeq = 0,
+  drawHandleRef,
   onMouseAim,
   onMouseDelta3D,
   onMouseFire,
@@ -60,6 +67,7 @@ export const ArenaCanvas: React.FC<Props> = ({
   const lastClientXRef = useRef<number | null>(null);
   const webgl3DRef = useRef<WebGLAcoustic3DRenderer | null>(null);
   const gpuWaveRef = useRef<WebGL2WavePdeSolver | null>(null);
+  const staticCacheRef = useRef<{ key: string; layers: BakedArenaLayers } | null>(null);
   const waveRef = useRef<{
     arenaId: string;
     shatteredKey: string;
@@ -69,17 +77,37 @@ export const ArenaCanvas: React.FC<Props> = ({
     lastTrmSeq: number;
     offscreen: HTMLCanvasElement | null;
     imgData: ImageData | null;
+    px32: Uint32Array | null;
     scopeP1: number[];
     scopeP2: number[];
     scopeInt: number[];
     resonanceFlash: { x: number; y: number; ttl: number } | null;
   } | null>(null);
+  const optsRef = useRef({ viewMode, blackout, view3D, timeFrozen, prisms, trmTriggerSeq, compact });
+  optsRef.current = { viewMode, blackout, view3D, timeFrozen, prisms, trmTriggerSeq, compact };
 
-  useEffect(() => {
+  const renderStateToCanvas = (st: MatchState) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    const {
+      viewMode: curViewMode,
+      blackout: curBlackout,
+      view3D: curView3D,
+      timeFrozen: curTimeFrozen,
+      prisms: curPrisms,
+      trmTriggerSeq: curTrmSeq,
+      compact: curCompact,
+    } = optsRef.current;
+    const state = st;
+    const viewMode = curViewMode;
+    const blackout = curBlackout;
+    const view3D = curView3D;
+    const timeFrozen = curTimeFrozen;
+    const prisms = curPrisms;
+    const trmTriggerSeq = curTrmSeq;
+    const compact = curCompact;
 
     const baseArena = getArenaById(state.arenaId);
     const shatteredSet = new Set(state.shatteredWallIndices || []);
@@ -94,87 +122,22 @@ export const ArenaCanvas: React.FC<Props> = ({
       : null;
 
     const xray = viewMode === "xray" || isKillcam || state.phase === "attract";
+    const shKey = (state.shatteredWallIndices || []).join(",");
+    const staticKey = `${state.arenaId}|${shKey}|${xray ? 1 : 0}`;
+    if (!staticCacheRef.current || staticCacheRef.current.key !== staticKey) {
+      staticCacheRef.current = {
+        key: staticKey,
+        layers: bakeStaticArenaLayers(baseArena, shatteredSet, xray),
+      };
+    }
 
     ctx.save();
     if (state.shakePower > 0.25 && !isKillcam) {
       ctx.translate(Math.sin(state.tick * 1.9) * state.shakePower, Math.cos(state.tick * 2.3) * state.shakePower);
     }
 
-    // 1. Matte Architectural Concrete Floor (Pure Industrial Carbon — ZERO Generic Dark-Navy!)
-    ctx.fillStyle = xray ? "#0B0C10" : "#07080B";
-    ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-
-    // Architectural concrete expansion joints & fine crosshair ticks
-    ctx.strokeStyle = xray ? "rgba(255, 255, 255, 0.045)" : "rgba(255, 255, 255, 0.03)";
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= ARENA_WIDTH; x += 60) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, ARENA_HEIGHT);
-      ctx.stroke();
-    }
-    for (let y = 0; y <= ARENA_HEIGHT; y += 60) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(ARENA_WIDTH, y);
-      ctx.stroke();
-    }
-
-    // Subtle Swiss architectural floor stencils
-    ctx.save();
-    ctx.font = "800 34px 'JetBrains Mono', monospace";
-    ctx.fillStyle = "rgba(255, 255, 255, 0.028)";
-    ctx.textAlign = "center";
-    ctx.fillText("SEC-01", 190, 82);
-    ctx.fillText("SEC-02", ARENA_WIDTH - 190, ARENA_HEIGHT - 46);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
-    ctx.beginPath();
-    ctx.arc(ARENA_WIDTH / 2, ARENA_HEIGHT / 2, 130, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    // 2. Riveted Brushed-Steel Metal Acoustic Zones (1.6x Sonar Amplifier)
-    for (const mz of arena.metalZones) {
-      ctx.save();
-      ctx.fillStyle = "rgba(244, 244, 245, 0.045)";
-      ctx.fillRect(mz.x, mz.y, mz.w, mz.h);
-
-      // Clipped 45-degree industrial steel tread hatching
-      ctx.beginPath();
-      ctx.rect(mz.x, mz.y, mz.w, mz.h);
-      ctx.clip();
-      ctx.strokeStyle = "rgba(185, 255, 44, 0.09)";
-      ctx.lineWidth = 2;
-      for (let d = -mz.h; d < mz.w + mz.h; d += 14) {
-        ctx.beginPath();
-        ctx.moveTo(mz.x + d, mz.y);
-        ctx.lineTo(mz.x + d + mz.h, mz.y + mz.h);
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      ctx.save();
-      ctx.strokeStyle = "rgba(185, 255, 44, 0.32)";
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(mz.x, mz.y, mz.w, mz.h);
-      // Corner rivets
-      ctx.fillStyle = "rgba(185, 255, 44, 0.55)";
-      for (const [rx, ry] of [
-        [mz.x + 5, mz.y + 5],
-        [mz.x + mz.w - 5, mz.y + 5],
-        [mz.x + 5, mz.y + mz.h - 5],
-        [mz.x + mz.w - 5, mz.y + mz.h - 5],
-      ]) {
-        ctx.beginPath();
-        ctx.arc(rx, ry, 1.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.font = "700 8.5px 'JetBrains Mono', monospace";
-      ctx.fillStyle = "rgba(185, 255, 44, 0.6)";
-      ctx.textAlign = "center";
-      ctx.fillText("STEEL PLATE · 1.6× ECHO", mz.x + mz.w / 2, mz.y + 13);
-      ctx.restore();
-    }
+    // 1 & 2. Pre-baked Concrete Floor + Expansion Grid + Riveted Steel Acoustic Plates (1 fast blit!)
+    ctx.drawImage(staticCacheRef.current.layers.floor, 0, 0);
 
     const p0 = kcFrame ? { ...state.operators[0], ...kcFrame.p0 } : state.operators[0];
     const p1 = kcFrame ? { ...state.operators[1], ...kcFrame.p1 } : state.operators[1];
@@ -182,7 +145,7 @@ export const ArenaCanvas: React.FC<Props> = ({
     // 3. Dynamic 2D Raycast Tactical Vision Cones (Acid-Lime vs Thermal-Infrared)
     const drawCone = (op: typeof p0, colorFill: string, colorStroke: string) => {
       if (!op.alive) return;
-      const poly = computeVisionConePolygon(arena, op.x, op.y, op.angle, 1.28, 360, 60);
+      const poly = computeVisionConePolygon(arena, op.x, op.y, op.angle, 1.28, 360, 48);
       ctx.save();
       ctx.beginPath();
       poly.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
@@ -210,83 +173,8 @@ export const ArenaCanvas: React.FC<Props> = ({
       }
     }
 
-    // 4. 2.5D Extruded Beveled Architectural Walls & Crystalline Specular Acoustic Glass
-    baseArena.walls.forEach((w, idx) => {
-      ctx.save();
-      if (shatteredSet.has(idx)) {
-        // Shattered glass frame + debris stubs
-        ctx.strokeStyle = "rgba(244, 244, 245, 0.22)";
-        ctx.lineWidth = 1;
-        ctx.setLineDash([3, 6]);
-        ctx.strokeRect(w.x, w.y, w.w, w.h);
-        ctx.setLineDash([]);
-        ctx.restore();
-        return;
-      }
-
-      if (w.pierceable) {
-        // Crystalline Frosted Acoustic Glass with diagonal specular refraction streaks
-        ctx.fillStyle = "rgba(224, 242, 254, 0.14)";
-        ctx.fillRect(w.x, w.y, w.w, w.h);
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(w.x, w.y, w.w, w.h);
-        ctx.clip();
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.32)";
-        ctx.lineWidth = 2;
-        for (let s = -w.h; s < w.w + w.h; s += 16) {
-          ctx.beginPath();
-          ctx.moveTo(w.x + s, w.y + w.h);
-          ctx.lineTo(w.x + s + 18, w.y);
-          ctx.stroke();
-        }
-        ctx.restore();
-
-        ctx.strokeStyle = "#E0F2FE";
-        ctx.lineWidth = 1.6;
-        ctx.strokeRect(w.x, w.y, w.w, w.h);
-        ctx.strokeStyle = "rgba(185, 255, 44, 0.55)";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(w.x + 2.5, w.y + 2.5, Math.max(2, w.w - 5), Math.max(2, w.h - 5));
-      } else {
-        // 2.5D Extruded Concrete Block with Ground Ambient Occlusion Drop Shadow + Chamfer Bevel
-        ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
-        ctx.fillRect(w.x + 6, w.y + 8, w.w, w.h);
-
-        const wallGrad = ctx.createLinearGradient(w.x, w.y, w.x + w.w, w.y + w.h);
-        wallGrad.addColorStop(0, "#242731");
-        wallGrad.addColorStop(1, "#14161D");
-        ctx.fillStyle = wallGrad;
-        ctx.fillRect(w.x, w.y, w.w, w.h);
-
-        // Top-left specular architectural bevel
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(w.x, w.y + w.h);
-        ctx.lineTo(w.x, w.y);
-        ctx.lineTo(w.x + w.w, w.y);
-        ctx.stroke();
-
-        // Bottom-right shadow edge
-        ctx.strokeStyle = "rgba(0, 0, 0, 0.75)";
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(w.x + w.w, w.y);
-        ctx.lineTo(w.x + w.w, w.y + w.h);
-        ctx.lineTo(w.x, w.y + w.h);
-        ctx.stroke();
-
-        // Recessed structural seam inside concrete slab
-        if (w.w > 24 && w.h > 24) {
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
-          ctx.lineWidth = 1;
-          ctx.strokeRect(w.x + 6, w.y + 6, w.w - 12, w.h - 12);
-        }
-      }
-      ctx.restore();
-    });
+    // 4. Pre-baked 2.5D Extruded Beveled Architectural Walls & Acoustic Glass (1 fast blit!)
+    ctx.drawImage(staticCacheRef.current.layers.walls, 0, 0);
 
     // 4b. True Pitch-Black Fog-of-War Shadow Mask (Player View ONLY — in BLACKOUT mode even vision cones die!)
     if (!xray) {
@@ -346,24 +234,25 @@ export const ArenaCanvas: React.FC<Props> = ({
         ctx.save();
         // Crisp faint tactical wireframe outline so booth spectators always read arena geometry
         const baseAlpha = w.pierceable ? 0.24 : 0.13;
+        if (maxEcho > 0.22) {
+          ctx.strokeStyle = `rgba(${hitColor}, ${(maxEcho * 0.28).toFixed(2)})`;
+          ctx.lineWidth = 6;
+          ctx.strokeRect(w.x, w.y, w.w, w.h);
+        }
         ctx.strokeStyle = `rgba(${hitColor}, ${(baseAlpha + maxEcho * 0.78).toFixed(2)})`;
         ctx.lineWidth = maxEcho > 0.18 ? 2.2 : 1.1;
-        if (maxEcho > 0.22) {
-          ctx.shadowBlur = 12 * maxEcho;
-          ctx.shadowColor = `rgb(${hitColor})`;
-        }
         ctx.strokeRect(w.x, w.y, w.w, w.h);
         ctx.restore();
       });
     }
 
     // 4b-PDE. REAL-TIME 2D ACOUSTIC WAVE-EQUATION PDE INTERFERENCE FIELD (Diffracts around corners & bounces off concrete!)
-    const shKey = (state.shatteredWallIndices || []).join(",");
     if (!waveRef.current || waveRef.current.arenaId !== state.arenaId) {
       const off = document.createElement("canvas");
       off.width = WAVE_W;
       off.height = WAVE_H;
       const octx = off.getContext("2d");
+      const imgData = octx ? octx.createImageData(WAVE_W, WAVE_H) : null;
       if (!gpuWaveRef.current) gpuWaveRef.current = new WebGL2WavePdeSolver();
       gpuWaveRef.current.uploadArenaMask(baseArena, state.shatteredWallIndices || []);
       waveRef.current = {
@@ -374,7 +263,8 @@ export const ArenaCanvas: React.FC<Props> = ({
         trm: createTimeReversalMirror(baseArena, state.shatteredWallIndices || []),
         lastTrmSeq: trmTriggerSeq,
         offscreen: off,
-        imgData: octx ? octx.createImageData(WAVE_W, WAVE_H) : null,
+        imgData,
+        px32: imgData ? new Uint32Array(imgData.data.buffer) : null,
         scopeP1: new Array(48).fill(0),
         scopeP2: new Array(48).fill(0),
         scopeInt: new Array(48).fill(0),
@@ -428,7 +318,7 @@ export const ArenaCanvas: React.FC<Props> = ({
 
     const gpuCanvas =
       !timeFrozen && !wState.trm.active && gpuWaveRef.current?.isReady()
-        ? gpuWaveRef.current.stepAndRender(gpuImpulses, 2, blackout ? 0.92 : 0.78)
+        ? gpuWaveRef.current.stepAndRender(gpuImpulses, 2, blackout ? 0.92 : 0.78, { x: p1.x, y: p1.y, alive: p1.alive })
         : null;
     if (gpuCanvas) {
       ctx.save();
@@ -436,53 +326,19 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(gpuCanvas, 0, 0, ARENA_WIDTH, ARENA_HEIGHT);
       ctx.restore();
-    } else if (wState.offscreen && wState.imgData) {
+    } else if (wState.offscreen && wState.imgData && wState.px32) {
       const octx = wState.offscreen.getContext("2d");
       if (octx) {
-        const px = wState.imgData.data;
-        const curr = wState.field.curr;
-        const own = wState.field.ownerField;
-        const interf = wState.field.interference;
         const trBuf = wState.trm.active ? wState.trm.currTR : null;
-        for (let i = 0; i < curr.length; i++) {
-          const e = Math.abs(curr[i]);
-          const trRaw = trBuf ? Math.min(1, Math.abs(trBuf[i]) * 1.35) : 0;
-          const trE = Math.pow(trRaw, 1.3);
-          const o = i * 4;
-          if (e < 0.035 && trE < 0.035) {
-            px[o] = 0;
-            px[o + 1] = 0;
-            px[o + 2] = 0;
-            px[o + 3] = 0;
-          } else {
-            const inter = Math.min(1, Math.pow(interf[i] * 3.8, 1.25));
-            const raw = Math.min(1, e * 1.15);
-            const crest = Math.pow(raw, 1.35);
-            const t = own[i]; // +1 = Acid-Lime P1, -1 = Thermal-Crimson P2
-            let rC = t >= 0 ? 130 + 65 * crest : 245;
-            let gC = t >= 0 ? 220 + 35 * crest : 35 + 65 * crest * crest;
-            let bC = t >= 0 ? 32 + 55 * crest * crest : 85 + 50 * crest * crest;
-            // Smoothly blend Gold constructive interference
-            rC = rC * (1 - inter) + 255 * inter;
-            gC = gC * (1 - inter) + 224 * inter;
-            bC = bC * (1 - inter) + 75 * inter;
-            // Smoothly blend Fink Time-Reversal Cyan-Electric wave!
-            const trMix = Math.min(1, trE * 1.35);
-            px[o] = Math.round(rC * (1 - trMix) + 56 * trMix);
-            px[o + 1] = Math.round(gC * (1 - trMix) + 228 * trMix);
-            px[o + 2] = Math.round(bC * (1 - trMix) + 255 * trMix);
-            px[o + 3] = Math.min(
-              215,
-              Math.round(crest * (blackout ? 210 : 165) + inter * 115 + trE * 205)
-            );
-          }
+        const anyActive = rasterizePdeToUint32(wState.field, trBuf, wState.px32, blackout);
+        if (anyActive) {
+          octx.putImageData(wState.imgData, 0, 0);
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(wState.offscreen, 0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+          ctx.restore();
         }
-        octx.putImageData(wState.imgData, 0, 0);
-        ctx.save();
-        ctx.globalCompositeOperation = "lighter";
-        ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(wState.offscreen, 0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-        ctx.restore();
       }
     }
 
@@ -571,14 +427,15 @@ export const ArenaCanvas: React.FC<Props> = ({
       // Muzzle flash laser beam into 3D vanishing point when firing!
       if (p0.fireCooldown > 0.56) {
         ctx.strokeStyle = gunAccent;
-        ctx.lineWidth = 5;
-        ctx.shadowBlur = 18;
-        ctx.shadowColor = gunAccent;
+        ctx.globalAlpha = 0.3;
+        ctx.lineWidth = 11;
         ctx.beginPath();
         ctx.moveTo(gunX - 18, gunY - 42);
         ctx.lineTo(ARENA_WIDTH / 2, horizonY);
         ctx.stroke();
-        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 4;
+        ctx.stroke();
       }
 
       // Main chassis polygon
@@ -597,13 +454,10 @@ export const ArenaCanvas: React.FC<Props> = ({
       // Glowing acoustic capacitor rail strips
       ctx.strokeStyle = gunAccent;
       ctx.lineWidth = 3;
-      ctx.shadowBlur = 10;
-      ctx.shadowColor = gunAccent;
       ctx.beginPath();
       ctx.moveTo(gunX - 16, gunY - 36);
       ctx.lineTo(gunX + 34, gunY + 84);
       ctx.stroke();
-      ctx.shadowBlur = 0;
       ctx.restore();
 
       // 3D Top Acoustic Compass Tape (N · E · S · W + live enemy acoustic bearing tick!)
@@ -792,12 +646,13 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.beginPath();
+      ctx.arc(ex, ey, 16, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(185, 255, 44, 0.26)";
+      ctx.fill();
+      ctx.beginPath();
       ctx.arc(ex, ey, 11, 0, Math.PI * 2);
       ctx.fillStyle = "#B9FF2C";
-      ctx.shadowBlur = 14;
-      ctx.shadowColor = "#B9FF2C";
       ctx.fill();
-      ctx.shadowBlur = 0;
       ctx.font = "800 9px 'JetBrains Mono', monospace";
       ctx.fillStyle = "#F4F4F5";
       ctx.textAlign = "center";
@@ -929,26 +784,20 @@ export const ArenaCanvas: React.FC<Props> = ({
 
     for (const b of beamsToDraw) {
       ctx.save();
-      const col = b.wallbanged
-        ? `rgba(250, 204, 21, ${b.alpha})`
-        : b.owner === 0
-        ? `rgba(185, 255, 44, ${b.alpha})`
-        : `rgba(255, 42, 95, ${b.alpha})`;
-      ctx.strokeStyle = col;
-      ctx.lineWidth = b.wallbanged ? 5 : 3;
-      ctx.shadowBlur = 12;
-      ctx.shadowColor = b.wallbanged ? "#FACC15" : b.owner === 0 ? "#B9FF2C" : "#FF2A5F";
+      const rgb = b.wallbanged ? "250, 204, 21" : b.owner === 0 ? "185, 255, 44" : "255, 42, 95";
       ctx.beginPath();
       ctx.moveTo(b.x1, b.y1);
       ctx.lineTo(b.x2, b.y2);
+      // Outer additive halo (replaces expensive software ctx.shadowBlur)
+      ctx.strokeStyle = `rgba(${rgb}, ${(b.alpha * 0.28).toFixed(2)})`;
+      ctx.lineWidth = b.wallbanged ? 11 : 8;
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(${rgb}, ${b.alpha})`;
+      ctx.lineWidth = b.wallbanged ? 5 : 3;
       ctx.stroke();
       // White hot laser core
-      ctx.shadowBlur = 0;
       ctx.strokeStyle = `rgba(255, 255, 255, ${b.alpha * 0.9})`;
       ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(b.x1, b.y1);
-      ctx.lineTo(b.x2, b.y2);
       ctx.stroke();
       ctx.restore();
     }
@@ -1060,17 +909,18 @@ export const ArenaCanvas: React.FC<Props> = ({
         ctx.restore();
       }
 
-      // 8c. Zero-Tutorial 3.5-Second Diegetic Floor Onboarding (fades out automatically!)
+      // 8c. Zero-Tutorial 3.5-Second Diegetic Floor Onboarding (clamped inside arena bounds so never clipped!)
       if (state.roundNumber === 1 && state.roundClockSec > 16.2) {
         const fade = Math.min(1, (state.roundClockSec - 16.2) / 1.4);
+        const hintX = Math.max(155, Math.min(ARENA_WIDTH - 155, p0.x));
         ctx.save();
         ctx.globalAlpha = fade * 0.85;
         ctx.font = "800 10.5px 'JetBrains Mono', monospace";
         ctx.textAlign = "center";
         ctx.fillStyle = "#B9FF2C";
-        ctx.fillText("WASD · MOVE (RADIATES SONAR)", p0.x, Math.max(44, p0.y - 44));
+        ctx.fillText("WASD · MOVE (RADIATES SONAR)", hintX, Math.max(44, p0.y - 44));
         ctx.fillStyle = "#F4F4F5";
-        ctx.fillText("CLICK · SHOOT  |  RIGHT-CLICK · DECOY", p0.x, Math.min(ARENA_HEIGHT - 28, p0.y + 52));
+        ctx.fillText("CLICK · SHOOT  |  RIGHT-CLICK · DECOY", hintX, Math.min(ARENA_HEIGHT - 28, p0.y + 52));
         ctx.restore();
       }
 
@@ -1106,8 +956,6 @@ export const ArenaCanvas: React.FC<Props> = ({
         ctx.strokeStyle = stroke;
         ctx.lineWidth = 2.6;
         ctx.setLineDash([6, 4]);
-        ctx.shadowBlur = 10;
-        ctx.shadowColor = stroke;
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.restore();
@@ -1207,6 +1055,20 @@ export const ArenaCanvas: React.FC<Props> = ({
     }
 
     ctx.restore();
+  };
+
+  useEffect(() => {
+    if (drawHandleRef) {
+      drawHandleRef.current = renderStateToCanvas;
+      return () => {
+        drawHandleRef.current = null;
+      };
+    }
+    return undefined;
+  }, [drawHandleRef]);
+
+  useEffect(() => {
+    renderStateToCanvas(state);
   }, [state, viewMode, blackout, view3D, timeFrozen, prisms, trmTriggerSeq, compact]);
 
   const toArenaCoords = (e: React.MouseEvent<HTMLCanvasElement>): [number, number] => {

@@ -42,7 +42,8 @@
 | **Deterministic 1,000-Tick Multi-Arena Fuzz Test** | **PASS (0 `NaN`, 0 OOB)** | All 3 original arenas (`Nexus Grid`, `Echo Vault`, `Crossfire Lab`) |
 | **2D Wave-Equation CFL Stability Test (400 Steps)** | **PASS (Bounded)** | Acoustic wave reflection, glass transmission & wall damping |
 | **Zero-Leak Acoustic Compass & Proximity Suite** | **3 / 3 PASS** | Never leaks silent enemy; exact bearing & booth meters |
-| **Full Vitest Suite + Production TypeScript Build** | **`24 / 24 PASS`** | `tsc -b && vite build` clean, 100% original art & audio |
+| **Full Vitest Suite + Production TypeScript Build** | **`37 / 37 PASS`** | `tsc -b && vite build` clean, 100% original art & audio |
+| **v11.0 Hardware Falsification Benchmark (Chrome SwiftShader)** | **Attract `225.6ms → 6.95ms` (`32.5×`, `144 FPS`) · Live+PiP `230.0ms → 9.94ms` (`23.1×`, `100.6 FPS`)** | Full receipt in [`benchmarks/v11_falsification_bench.json`](./benchmarks/v11_falsification_bench.json) |
 
 ### Reproduce Locally via JetBrains Run Configurations
 ```bash

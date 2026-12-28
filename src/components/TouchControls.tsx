@@ -16,7 +16,7 @@ export const TouchControls: React.FC<Props> = ({
 }) => {
   const isTouch =
     typeof window !== "undefined" &&
-    ("ontouchstart" in window || navigator.maxTouchPoints > 0);
+    Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
   if (!isTouch) return null;
 
   const btn =

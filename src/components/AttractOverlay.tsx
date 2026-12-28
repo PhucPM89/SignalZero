@@ -31,7 +31,7 @@ export const AttractOverlay: React.FC<Props> = ({
   onTriggerNearMissDemo,
   onOpenCombine,
 }) => (
-  <div className="fixed inset-0 z-30 bg-gradient-to-t from-[#050608]/95 via-[#050608]/68 to-[#050608]/55 backdrop-blur-[2px] flex flex-col items-center justify-center px-6 text-center">
+  <div className="fixed inset-0 z-30 bg-gradient-to-t from-[#050608]/95 via-[#050608]/68 to-[#050608]/55 flex flex-col items-center justify-center px-6 text-center">
     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#00AEEF]/15 border border-[#00AEEF]/45 text-[10.5px] font-mono font-bold tracking-[0.2em] text-[#7AD6FF] uppercase mb-3">
       <span>CLOUD9 × JETBRAINS EXPO BOOTH</span>
       <span className="text-white/35">·</span>
@@ -130,7 +130,7 @@ export const AttractOverlay: React.FC<Props> = ({
       </button>
     </div>
 
-    <div className="fixed bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-6 px-5 py-2 rounded-full bg-black/65 backdrop-blur-md border border-white/10 font-mono text-[11px] text-white/60">
+    <div className="fixed bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-6 px-5 py-2 rounded-full bg-black/65 border border-white/10 font-mono text-[11px] text-white/60">
       <span className="text-[#B9FF2C] font-bold flex items-center gap-1.5">
         <Trophy className="w-3.5 h-3.5" /> BOOTH TOP 3
       </span>

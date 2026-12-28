@@ -35,7 +35,7 @@ export const MatchOverOverlay: React.FC<Props> = ({
   const af = evaluateAudioFlickSkill(flickSamples, p0.blindKills);
 
   return (
-    <div className="fixed inset-0 z-30 bg-[#050608]/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
+    <div className="fixed inset-0 z-30 bg-[#050608]/90 flex flex-col items-center justify-center p-6 text-center">
       <Award className="w-10 h-10 text-[#B9FF2C] mb-2" />
       <div className="text-[11px] font-mono text-white/50 uppercase tracking-[0.25em] mb-1">MATCH COMPLETE</div>
       <h2 className="font-display text-6xl font-black text-white uppercase mb-3">

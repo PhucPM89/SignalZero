@@ -21,6 +21,7 @@ uniform sampler2D uCurr;
 uniform sampler2D uMat;
 uniform vec2 uTexel;
 uniform vec4 uImpulse; // xy = uv, z = amp, w = owner (0 or 1)
+uniform vec4 uEnemyBody; // xy = uv, z = radiusUv, w = alive (0 or 1) — real Neumann acoustic back-scatter!
 out vec4 outColor;
 
 void main() {
@@ -29,6 +30,17 @@ void main() {
   if (mat > 0.75) {
     outColor = vec4(0.0, 0.0, 0.0, 1.0);
     return;
+  }
+
+  // Real physical acoustic back-scatter off silent hidden enemy silhouette (zero coordinate rendering!)
+  if (uEnemyBody.w > 0.5) {
+    vec2 ed = (vUv - uEnemyBody.xy) * vec2(1.6667, 1.0);
+    if (dot(ed, ed) < uEnemyBody.z * uEnemyBody.z) {
+      vec2 cBody = texture(uCurr, vUv).rg;
+      // Reflect incoming player Channel-0 wave back out as acoustic back-scatter without leaking position when quiet!
+      outColor = vec4(-cBody.r * 0.45, cBody.g * 0.85, 0.0, 1.0);
+      return;
+    }
   }
 
   vec2 c = texture(uCurr, vUv).rg;
@@ -128,6 +140,7 @@ export class WebGL2WavePdeSolver {
   private matTex: WebGLTexture | null = null;
   private ringIdx = 0;
   private ready = false;
+  private slowFrames = 0;
 
   constructor() {
     if (typeof document === "undefined") return;
@@ -137,6 +150,13 @@ export class WebGL2WavePdeSolver {
       c.height = GPU_WAVE_H;
       const gl = c.getContext("webgl2", { premultipliedAlpha: false, alpha: true, antialias: false });
       if (!gl) return;
+      // Shift-left hardware guard: detect CPU-emulated software WebGL (SwiftShader/llvmpipe)
+      // where RGBA16F ping-pong readback stalls main thread (~220ms/frame); use fast CPU path there!
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      if (dbg) {
+        const unmasked = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "");
+        if (/swiftshader|llvmpipe|software|basic render/i.test(unmasked)) return;
+      }
       const extFloat = gl.getExtension("EXT_color_buffer_float");
       if (!extFloat) return;
 
@@ -227,14 +247,27 @@ export class WebGL2WavePdeSolver {
   public stepAndRender(
     impulses: Array<{ x: number; y: number; amp: number; owner: 0 | 1 }>,
     substeps = 2,
-    boost = 0.85
+    boost = 0.85,
+    enemyBody?: { x: number; y: number; alive: boolean }
   ): HTMLCanvasElement | null {
     if (!this.ready || !this.gl || !this.stepProg || !this.renderProg || !this.quadVao || !this.canvas) return null;
+    const tStart = typeof performance !== "undefined" ? performance.now() : 0;
     const gl = this.gl;
     gl.bindVertexArray(this.quadVao);
     gl.viewport(0, 0, GPU_WAVE_W, GPU_WAVE_H);
     gl.useProgram(this.stepProg);
     gl.uniform2f(gl.getUniformLocation(this.stepProg, "uTexel"), 1 / GPU_WAVE_W, 1 / GPU_WAVE_H);
+    if (enemyBody && enemyBody.alive) {
+      gl.uniform4f(
+        gl.getUniformLocation(this.stepProg, "uEnemyBody"),
+        enemyBody.x / ARENA_WIDTH,
+        enemyBody.y / ARENA_HEIGHT,
+        0.026,
+        1.0
+      );
+    } else {
+      gl.uniform4f(gl.getUniformLocation(this.stepProg, "uEnemyBody"), 0, 0, 0, 0);
+    }
 
     const totalSteps = Math.max(substeps, impulses.length);
     for (let s = 0; s < totalSteps; s++) {
@@ -282,6 +315,14 @@ export class WebGL2WavePdeSolver {
     gl.uniform1i(gl.getUniformLocation(this.renderProg, "uCurr"), 0);
     gl.uniform1f(gl.getUniformLocation(this.renderProg, "uBoost"), boost);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    // Self-profiling thermal guard: if GPU step stalls >10ms for 4 consecutive frames, degrade gracefully to fast CPU PDE
+    if (tStart > 0 && performance.now() - tStart > 10) {
+      this.slowFrames += 1;
+      if (this.slowFrames >= 4) this.ready = false;
+    } else {
+      this.slowFrames = 0;
+    }
 
     return this.canvas;
   }
