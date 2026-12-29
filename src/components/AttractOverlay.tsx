@@ -88,7 +88,8 @@ export const AttractOverlay: React.FC<Props> = ({
       ))}
     </div>
 
-    <div className="flex flex-wrap items-center justify-center gap-3">
+    {/* Primary Booth Play CTAs (1-Click Instant Start) */}
+    <div className="flex flex-wrap items-center justify-center gap-3 mb-3">
       <input
         value={playerTag}
         onChange={(e) => onChangeTag(e.target.value.toUpperCase().slice(0, 3))}
@@ -97,33 +98,37 @@ export const AttractOverlay: React.FC<Props> = ({
       />
       <button
         onClick={() => onStartMatch("1p-ai")}
-        className="px-7 py-2.5 rounded-full bg-[#B9FF2C] hover:bg-[#CEFF62] text-[#050608] font-display text-lg font-black tracking-wider uppercase inline-flex items-center gap-2 shadow-[0_0_32px_rgba(185,255,44,0.28)] transition"
+        className="px-8 py-3 rounded-full bg-[#B9FF2C] hover:bg-[#CEFF62] text-[#050608] font-display text-xl font-black tracking-wider uppercase inline-flex items-center gap-2 shadow-[0_0_36px_rgba(185,255,44,0.35)] transition"
       >
         <Play className="w-4 h-4 fill-[#050608]" /> Play 1P vs AI
       </button>
       <button
-        onClick={() => onStartMatch("ghost-boss")}
-        className="px-5 py-2.5 rounded-full bg-black/65 hover:bg-white/10 border border-[#FACC15]/70 text-[#FACC15] font-display text-lg font-bold tracking-wider uppercase inline-flex items-center gap-2 transition"
-        title={`Fight the recorded DNA clone of reigning #1 champion ${championGhost.tag}`}
-      >
-        <Ghost className="w-4 h-4" /> Beat #{championGhost.tag}
-      </button>
-      <button
         onClick={() => onStartMatch("2p-duel")}
-        className="px-5 py-2.5 rounded-full bg-[#FF2A5F] hover:bg-[#E11D48] text-white font-display text-lg font-bold tracking-wider uppercase inline-flex items-center gap-2 transition"
+        className="px-6 py-3 rounded-full bg-[#FF2A5F] hover:bg-[#E11D48] text-white font-display text-xl font-bold tracking-wider uppercase inline-flex items-center gap-2 transition"
       >
         <Users className="w-4 h-4" /> 2P Booth Duel
       </button>
+    </div>
+
+    {/* Secondary Showcase & Combine Modes (Clean Visual Hierarchy) */}
+    <div className="flex flex-wrap items-center justify-center gap-2">
+      <button
+        onClick={() => onStartMatch("ghost-boss")}
+        className="px-3.5 py-1.5 rounded-full bg-black/60 hover:bg-white/10 border border-[#FACC15]/55 text-[#FACC15] font-mono text-[11px] font-bold inline-flex items-center gap-1.5 transition"
+        title={`Fight the recorded DNA clone of reigning #1 champion ${championGhost.tag}`}
+      >
+        <Ghost className="w-3.5 h-3.5" /> Beat #{championGhost.tag}
+      </button>
       <button
         onClick={onTriggerNearMissDemo}
-        className="px-4 py-2.5 rounded-full bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/60 text-amber-300 font-mono text-xs font-bold inline-flex items-center gap-1.5 transition"
+        className="px-3.5 py-1.5 rounded-full bg-amber-400/12 hover:bg-amber-400/22 border border-amber-400/45 text-amber-300 font-mono text-[11px] font-bold inline-flex items-center gap-1.5 transition"
         title="Preview the post-round Lights-On Ghost-Path Near-Miss Reveal Replay in 1 click"
       >
         <Zap className="w-3.5 h-3.5" /> 5s Near-Miss Replay
       </button>
       <button
         onClick={onOpenCombine}
-        className="px-4 py-2.5 rounded-full bg-[#00AEEF]/20 hover:bg-[#00AEEF]/35 border border-[#00AEEF]/70 text-[#7AD6FF] font-mono text-xs font-bold inline-flex items-center gap-1.5 transition"
+        className="px-3.5 py-1.5 rounded-full bg-[#00AEEF]/15 hover:bg-[#00AEEF]/30 border border-[#00AEEF]/55 text-[#7AD6FF] font-mono text-[11px] font-bold inline-flex items-center gap-1.5 transition"
         title="Run the 30-Second Cloud9 Wall-Diffraction Pro Audio-Flick Combine Drill"
       >
         <Radio className="w-3.5 h-3.5" /> 30s C9 Combine
