@@ -50,6 +50,10 @@ export interface AcousticWaveField {
   material: Uint8Array;
   /** 1 = interior air with 4 air neighbors (pure sequential stencil fast-path, ~90% of grid), 0 = boundary/glass/concrete */
   fastAir: Uint8Array;
+  /** Pre-compiled contiguous horizontal [start, end) interior air spans for branchless stencil execution */
+  airSpans: Int32Array;
+  /** Pre-compiled non-concrete boundary & glass cell indices (skips all concrete cells cleanly!) */
+  boundaryCells: Int32Array;
   ch0Active: boolean;
   ch1Active: boolean;
 }
@@ -73,6 +77,8 @@ export function createAcousticWaveField(
     interference: new Float32Array(n),
     material: new Uint8Array(n),
     fastAir: new Uint8Array(n),
+    airSpans: new Int32Array(0),
+    boundaryCells: new Int32Array(0),
     ch0Active: false,
     ch1Active: false,
   };
@@ -112,26 +118,41 @@ export function rebuildWaveMaterials(
     }
   }
 
-  // Mark interior air cells whose 4 cardinal neighbors are non-concrete for zero-gather linear stencil fast-path
+  // Pre-compile contiguous horizontal interior-air spans + boundary/glass cell list ONCE per arena/shatter!
   const W = field.w;
   const H = field.h;
   const mat = field.material;
   field.fastAir.fill(0);
+  const spans: number[] = [];
+  const boundaries: number[] = [];
   for (let y = 1; y < H - 1; y++) {
     const row = y * W;
+    let spanStart = -1;
     for (let x = 1; x < W - 1; x++) {
       const idx = row + x;
-      if (
+      const isFast =
         mat[idx] === MAT_AIR &&
         mat[idx - 1] !== MAT_CONCRETE &&
         mat[idx + 1] !== MAT_CONCRETE &&
         mat[idx - W] !== MAT_CONCRETE &&
-        mat[idx + W] !== MAT_CONCRETE
-      ) {
+        mat[idx + W] !== MAT_CONCRETE;
+      if (isFast) {
         field.fastAir[idx] = 1;
+        if (spanStart < 0) spanStart = idx;
+      } else {
+        if (spanStart >= 0) {
+          spans.push(spanStart, idx);
+          spanStart = -1;
+        }
+        if (mat[idx] !== MAT_CONCRETE) {
+          boundaries.push(idx);
+        }
       }
     }
+    if (spanStart >= 0) spans.push(spanStart, row + W - 1);
   }
+  field.airSpans = new Int32Array(spans);
+  field.boundaryCells = new Int32Array(boundaries);
 }
 
 /**
@@ -174,43 +195,47 @@ function stepSingleChannelFast(
   prev: Float32Array,
   next: Float32Array,
   mat: Uint8Array,
-  fastAir: Uint8Array,
-  W: number,
-  H: number
+  airSpans: Int32Array,
+  boundaryCells: Int32Array,
+  W: number
 ): boolean {
   let maxAbs = 0;
-  // Interior air constants: c2 = 0.24, damp = 0.019 -> self = (2 - 0.019 - 4*0.24) = 1.021, prevC = 0.981
-  for (let y = 1; y < H - 1; y++) {
-    const row = y * W;
-    const end = row + W - 1;
-    for (let i = row + 1; i < end; i++) {
-      let val: number;
-      if (fastAir[i] === 1) {
-        val =
-          1.021 * curr[i] -
-          0.981 * prev[i] +
-          0.24 * (curr[i - 1] + curr[i + 1] + curr[i - W] + curr[i + W]);
-      } else {
-        const m = mat[i];
-        if (m === MAT_CONCRETE) {
-          next[i] = 0;
-          continue;
-        }
-        const u = curr[i];
-        const uL = mat[i - 1] === MAT_CONCRETE ? u : curr[i - 1];
-        const uR = mat[i + 1] === MAT_CONCRETE ? u : curr[i + 1];
-        const uU = mat[i - W] === MAT_CONCRETE ? u : curr[i - W];
-        const uD = mat[i + W] === MAT_CONCRETE ? u : curr[i + W];
-        const c2 = m === MAT_GLASS ? 0.11 : 0.24;
-        const damp = m === MAT_GLASS ? 0.045 : 0.019;
-        val = (2 - damp) * u - (1 - damp) * prev[i] + c2 * (uL + uR + uU + uD - 4 * u);
-      }
+  // Pass 1: Pure branchless contiguous interior-air spans (no material/fastAir checks, zero concrete visits!)
+  const spanLen = airSpans.length;
+  for (let s = 0; s < spanLen; s += 2) {
+    const start = airSpans[s];
+    const end = airSpans[s + 1];
+    for (let i = start; i < end; i++) {
+      let val =
+        1.021 * curr[i] -
+        0.981 * prev[i] +
+        0.24 * (curr[i - 1] + curr[i + 1] + curr[i - W] + curr[i + W]);
       if (val > 4.5) val = 4.5;
       else if (val < -4.5) val = -4.5;
       next[i] = val;
       const a = val < 0 ? -val : val;
       if (a > maxAbs) maxAbs = a;
     }
+  }
+
+  // Pass 2: Compact boundary & frosted-glass cells (~5% of grid; concrete cells are permanently 0 and never visited)
+  const bLen = boundaryCells.length;
+  for (let b = 0; b < bLen; b++) {
+    const i = boundaryCells[b];
+    const m = mat[i];
+    const u = curr[i];
+    const uL = mat[i - 1] === MAT_CONCRETE ? u : curr[i - 1];
+    const uR = mat[i + 1] === MAT_CONCRETE ? u : curr[i + 1];
+    const uU = mat[i - W] === MAT_CONCRETE ? u : curr[i - W];
+    const uD = mat[i + W] === MAT_CONCRETE ? u : curr[i + W];
+    const c2 = m === MAT_GLASS ? 0.11 : 0.24;
+    const damp = m === MAT_GLASS ? 0.045 : 0.019;
+    let val = (2 - damp) * u - (1 - damp) * prev[i] + c2 * (uL + uR + uU + uD - 4 * u);
+    if (val > 4.5) val = 4.5;
+    else if (val < -4.5) val = -4.5;
+    next[i] = val;
+    const a = val < 0 ? -val : val;
+    if (a > maxAbs) maxAbs = a;
   }
   return maxAbs > 1e-4;
 }
@@ -227,7 +252,8 @@ export function stepAcousticWaveField(
   const W = field.w;
   const H = field.h;
   const mat = field.material;
-  const fastAir = field.fastAir;
+  const airSpans = field.airSpans;
+  const boundaryCells = field.boundaryCells;
   let backscatter = 0;
 
   const ex = enemyScatterPos ? Math.floor(enemyScatterPos.x / CELL_W) : -1;
@@ -235,7 +261,7 @@ export function stepAcousticWaveField(
 
   for (let s = 0; s < substeps; s++) {
     if (field.ch0Active) {
-      field.ch0Active = stepSingleChannelFast(field.curr0, field.prev0, field.next0, mat, fastAir, W, H);
+      field.ch0Active = stepSingleChannelFast(field.curr0, field.prev0, field.next0, mat, airSpans, boundaryCells, W);
       const oldPrev0 = field.prev0;
       field.prev0 = field.curr0;
       field.curr0 = field.next0;
@@ -246,7 +272,7 @@ export function stepAcousticWaveField(
       }
     }
     if (field.ch1Active) {
-      field.ch1Active = stepSingleChannelFast(field.curr1, field.prev1, field.next1, mat, fastAir, W, H);
+      field.ch1Active = stepSingleChannelFast(field.curr1, field.prev1, field.next1, mat, airSpans, boundaryCells, W);
       const oldPrev1 = field.prev1;
       field.prev1 = field.curr1;
       field.curr1 = field.next1;

@@ -331,9 +331,14 @@ export default function App() {
           });
         }
         st.shakePower = Math.max(st.shakePower, 9);
+        st.callout = { id: st.nextEntityId++, headline: "CROWD SEISMIC PULSE", subline: "Queue triggered steel-plate sonar resonance!", tone: "amber", age: 0, maxAge: 2.2 };
+        setRenderState({ ...st });
         soundEngine.play({ kind: "metal_step" });
       }
       if (screen === "play" && msg.type === "CROWD_BLACKOUT_FLARE") {
+        const st = stateRef.current;
+        st.callout = { id: st.nextEntityId++, headline: "CROWD BLACKOUT FLARE", subline: "4s Arena Blackout ? Crowd X-Ray still active!", tone: "rose", age: 0, maxAge: 2.2 };
+        setRenderState({ ...st });
         setBlackoutMode(true);
         soundEngine.play({ kind: "decoy" });
         window.setTimeout(() => setBlackoutMode(false), Math.round((msg.durationSec || 4) * 1000));
