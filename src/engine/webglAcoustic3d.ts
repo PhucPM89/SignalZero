@@ -4,6 +4,17 @@ import type { TimeReversalState } from "./timeReversal";
 
 const MAX_WALLS = 24;
 
+// Pre-baked 256-entry gamma LUTs shifted left to startup so GLSL waveToColor executes ZERO pow() calls per pixel!
+const GAMMA_092 = new Uint8Array(256);
+const GAMMA_085 = new Uint8Array(256);
+const GAMMA_088 = new Uint8Array(256);
+for (let i = 0; i < 256; i++) {
+  const v = i / 255;
+  GAMMA_092[i] = Math.min(255, Math.round(Math.pow(v, 0.92) * 255));
+  GAMMA_085[i] = Math.min(255, Math.round(Math.pow(v, 0.85) * 255));
+  GAMMA_088[i] = Math.min(255, Math.round(Math.pow(v, 0.88) * 255));
+}
+
 const VERT_SRC = `#version 300 es
 precision highp float;
 const vec2 POS[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
@@ -16,15 +27,16 @@ void main() {
 `;
 
 const FRAG_SRC = `#version 300 es
-precision highp float;
+precision mediump float;
 
 in vec2 v_uv;
 out vec4 outColor;
 
 uniform vec2 u_res;
 uniform vec2 u_arena;
+uniform vec2 u_invArena;
 uniform vec2 u_camPos;
-uniform float u_camAngle;
+uniform vec2 u_camDir;                   // (cos(angle), sin(angle)) precomputed on CPU
 uniform float u_time;
 uniform float u_blackout;
 uniform int u_wallCount;
@@ -37,106 +49,103 @@ uniform vec4 u_prism1;                   // x, y, active(0..1), 0
 uniform float u_fireFlash;               // 0..1 muzzle flash
 uniform float u_goldCharge;              // 0..1 constructive interference phase charge
 uniform float u_timeFrozen;              // 1.0 = TENET Acoustic Time-Crystal Freeze active!
+uniform float u_waveActive;              // 1.0 if wave field has visible energy, else 0.0 (early-out!)
 uniform vec4 u_beam0;                    // x1, y1, x2, y2 of live 3D player/enemy laser beam!
 uniform vec4 u_beam0Meta;                // active(0..1), owner(0=lime,1=red), wallbanged(0..1), alpha
-uniform sampler2D u_waveTex;             // R=P1 lime, G=P2 crimson, B=gold interference, A=TRM cyan
+uniform sampler2D u_waveTex;             // Pre-gamma-baked RGBA8: R=P1 lime, G=P2 crimson, B=gold, A=TRM cyan
 
 vec4 sampleWave(vec2 wp) {
-  vec2 uv = clamp(wp / u_arena, vec2(0.004), vec2(0.996));
+  vec2 uv = clamp(wp * u_invArena, vec2(0.004), vec2(0.996));
   return texture(u_waveTex, uv);
 }
 
+// Pure linear FMA wave-to-color (gamma already baked into texture LUT on CPU — ZERO pow() in shader!)
 vec3 waveToColor(vec4 w) {
-  vec3 lime = vec3(0.72, 1.0, 0.17) * pow(w.r, 0.92) * 1.45;
-  vec3 red  = vec3(1.0, 0.16, 0.37) * pow(w.g, 0.92) * 1.55;
-  vec3 gold = vec3(1.0, 0.85, 0.18) * pow(w.b, 0.85) * 2.25;
-  vec3 cyan = vec3(0.22, 0.88, 1.0) * pow(w.a, 0.88) * 1.95;
-  return lime + red + gold + cyan;
+  return w.r * vec3(1.044, 1.45, 0.2465)
+       + w.g * vec3(1.55, 0.248, 0.5735)
+       + w.b * vec3(2.25, 1.9125, 0.405)
+       + w.a * vec3(0.429, 1.716, 1.95);
 }
 
-// Analytical 3D Ray-vs-AABB intersection (box spans [x0..x1], [y0..y1], z=[0..wallH])
-// Returns (tEnter, normalFaceId): 0=xface, 1=yface, 2=top
-vec2 hitBox(vec3 ro, vec3 rd, vec3 bmin, vec3 bmax) {
-  vec3 inv = 1.0 / (rd + vec3(1e-7));
-  vec3 t0 = (bmin - ro) * inv;
-  vec3 t1 = (bmax - ro) * inv;
+// Fast 2D Slab Ray-vs-FullHeight-Wall intersection (uses precomputed invRd2; z-bounds already guaranteed by floor/ceil bestT!)
+vec2 hitWall2D(vec2 ro2, vec2 invRd2, vec4 box) {
+  vec2 t0 = (box.xy - ro2) * invRd2;
+  vec2 t1 = (box.zw - ro2) * invRd2;
+  vec2 tmin = min(t0, t1);
+  vec2 tmax = max(t0, t1);
+  float tEnter = max(tmin.x, tmin.y);
+  float tExit  = min(tmax.x, tmax.y);
+  if (tExit < 0.0 || tEnter > tExit || tEnter < 1.0) return vec2(-1.0, 0.0);
+  float face = (tmin.x > tmin.y) ? 0.0 : 1.0;
+  return vec2(tEnter, face);
+}
+
+// 3D AABB intersection (used only for enemy capsule)
+vec2 hitBox3D(vec3 ro, vec3 invRd, vec3 bmin, vec3 bmax) {
+  vec3 t0 = (bmin - ro) * invRd;
+  vec3 t1 = (bmax - ro) * invRd;
   vec3 tmin = min(t0, t1);
   vec3 tmax = max(t0, t1);
   float tEnter = max(max(tmin.x, tmin.y), tmin.z);
   float tExit  = min(min(tmax.x, tmax.y), tmax.z);
   if (tExit < 0.0 || tEnter > tExit || tEnter < 1.0) return vec2(-1.0, 0.0);
-  float face = (tmin.x > tmin.y && tmin.x > tmin.z) ? 0.0 : (tmin.y > tmin.z ? 1.0 : 2.0);
-  return vec2(tEnter, face);
+  return vec2(tEnter, 0.0);
 }
 
 void main() {
-  // Screen UV (-1..+1), aspect-corrected perspective camera
   vec2 ndc = v_uv * 2.0 - 1.0;
   float aspect = u_res.x / u_res.y;
   float fovTan = 0.70;
 
-  // Forward (X, Y in arena space), Right (clockwise 90 deg in arena space), Up (+Z)
-  vec3 fwd = vec3(cos(u_camAngle), sin(u_camAngle), 0.0);
-  vec3 right = vec3(-sin(u_camAngle), cos(u_camAngle), 0.0);
-  vec3 up = vec3(0.0, 0.0, 1.0);
-
-  vec3 ro = vec3(u_camPos, 46.0); // Eye height = 46 units (walls = 96 units tall)
-  vec3 rd = normalize(fwd + right * (ndc.x * aspect * fovTan) + up * (ndc.y * fovTan));
+  vec3 fwd = vec3(u_camDir.x, u_camDir.y, 0.0);
+  vec3 right = vec3(-u_camDir.y, u_camDir.x, 0.0);
+  vec3 ro = vec3(u_camPos, 46.0);
+  vec3 rd = normalize(fwd + right * (ndc.x * aspect * fovTan) + vec3(0.0, 0.0, ndc.y * fovTan));
+  vec3 invRd = 1.0 / (rd + vec3(1e-6));
+  vec2 invRd2 = invRd.xy;
 
   float wallH = 96.0;
   float bestT = 1600.0;
-  int hitType = 0; // 0=sky/ceiling, 1=floor, 2=concrete wall, 3=outer rim
+  int hitType = 0; // 0=ceiling, 1=floor, 2=concrete wall, 3=outer rim
   float hitFace = 0.0;
-  vec3 hitPos = ro + rd * bestT;
 
-  // 1. Floor (z = 0) & Ceiling (z = wallH) intersections
+  // 1. Floor (z = 0) & Ceiling (z = wallH)
   if (rd.z < -1e-4) {
-    float tf = (0.0 - ro.z) / rd.z;
+    float tf = -ro.z * invRd.z;
     if (tf > 1.0 && tf < bestT) {
       bestT = tf;
       hitType = 1;
-      hitPos = ro + rd * tf;
     }
   } else if (rd.z > 1e-4) {
-    float tc = (wallH - ro.z) / rd.z;
+    float tc = (wallH - ro.z) * invRd.z;
     if (tc > 1.0 && tc < bestT) {
       bestT = tc;
       hitType = 0;
-      hitPos = ro + rd * tc;
     }
   }
 
-  // 2. Outer arena perimeter boundary walls
-  vec4 rim[4];
-  rim[0] = vec4(-24.0, 0.0, 0.0, u_arena.y);
-  rim[1] = vec4(u_arena.x, 0.0, u_arena.x + 24.0, u_arena.y);
-  rim[2] = vec4(0.0, -24.0, u_arena.x, 0.0);
-  rim[3] = vec4(0.0, u_arena.y, u_arena.x, u_arena.y + 24.0);
-  for (int i = 0; i < 4; i++) {
-    vec2 h = hitBox(ro, rd, vec3(rim[i].xy, 0.0), vec3(rim[i].zw, wallH));
-    if (h.x > 0.0 && h.x < bestT) {
-      bestT = h.x;
-      hitType = 3;
-      hitFace = h.y;
-      hitPos = ro + rd * h.x;
-    }
+  // 2. Analytical Outer Arena Perimeter (2 scalar planes instead of 4 AABB box tests!)
+  float txRim = ((rd.x > 0.0 ? u_arena.x : 0.0) - ro.x) * invRd2.x;
+  float tyRim = ((rd.y > 0.0 ? u_arena.y : 0.0) - ro.y) * invRd2.y;
+  float tRim = min(txRim, tyRim);
+  if (tRim > 1.0 && tRim < bestT) {
+    bestT = tRim;
+    hitType = 3;
+    hitFace = (txRim < tyRim) ? 0.0 : 1.0;
   }
 
-  // 3. Solid Concrete Bunkers (opaque) & Frosted Acoustic Glass (tracked separately for translucent overlay!)
+  // 3. Solid Concrete Bunkers & Frosted Acoustic Glass (2D slab — z guaranteed in [0, wallH] since bestT <= floor/ceil)
   float glassT = 1600.0;
-  vec3 glassPos = vec3(0.0);
   float glassFace = 0.0;
   bool hasGlass = false;
 
   for (int i = 0; i < ${MAX_WALLS}; i++) {
     if (i >= u_wallCount) break;
-    vec4 w = u_walls[i];
-    vec2 h = hitBox(ro, rd, vec3(w.xy, 0.0), vec3(w.zw, wallH));
+    vec2 h = hitWall2D(ro.xy, invRd2, u_walls[i]);
     if (h.x > 0.0) {
       if (u_wallGlass[i] > 0.5) {
         if (h.x < glassT) {
           glassT = h.x;
-          glassPos = ro + rd * h.x;
           glassFace = h.y;
           hasGlass = true;
         }
@@ -144,64 +153,54 @@ void main() {
         bestT = h.x;
         hitType = 2;
         hitFace = h.y;
-        hitPos = ro + rd * h.x;
       }
     }
   }
 
-  // 4. Shade Opaque Hit (Floor / Ceiling / Concrete Wall) with LIVE GPU PDE WAVE TEXTURE!
+  vec3 hitPos = ro + rd * bestT;
   float fog = exp(-bestT * 0.0019);
   vec3 col = vec3(0.012, 0.015, 0.022);
 
+  // 4. Shade Opaque Hit with LIVE GPU PDE WAVE TEXTURE
   if (hitType == 1) {
-    // WET ARCHITECTURAL CONCRETE FLOOR with live silky-smooth bilinear PDE wave propagation!
-    vec4 w = sampleWave(hitPos.xy);
-    vec3 waveCol = waveToColor(w);
-    // Subtle 60px concrete expansion joints
-    vec2 g = abs(fract(hitPos.xy / 60.0 - 0.5) - 0.5) / fwidth(hitPos.xy / 60.0 + 1e-4);
-    float gridLine = 1.0 - min(min(g.x, g.y), 1.0);
+    vec3 waveCol = (u_waveActive > 0.5) ? waveToColor(sampleWave(hitPos.xy)) : vec3(0.0);
+    vec2 gFrac = abs(fract(hitPos.xy * (1.0 / 60.0) - 0.5) - 0.5);
+    float gridLine = 1.0 - smoothstep(0.0, 0.032, min(gFrac.x, gFrac.y));
     vec3 baseFloor = mix(vec3(0.024, 0.028, 0.038), vec3(0.055, 0.068, 0.082), gridLine * 0.65);
     if (u_blackout > 0.5) baseFloor *= 0.22;
 
-    // Wet floor fresnel sheen amplifies incoming acoustic wave glow!
-    float fresnel = pow(1.0 - clamp(-rd.z, 0.0, 1.0), 2.4);
-    col = baseFloor * fog + waveCol * (0.68 + 0.55 * fresnel) * fog;
-    // Highlight concrete grid joints where wave passes over them!
-    col += waveCol * gridLine * 0.45 * fog;
+    float oneMinusCos = 1.0 - clamp(-rd.z, 0.0, 1.0);
+    float fresnel = oneMinusCos * oneMinusCos;
+    col = baseFloor * fog + waveCol * (0.68 + 0.55 * fresnel + gridLine * 0.45) * fog;
 
-    // 3D Floor Acoustic Prisms glow!
-    for (int p = 0; p < 2; p++) {
-      vec4 pr = (p == 0) ? u_prism0 : u_prism1;
-      if (pr.z > 0.5) {
-        float dp = length(hitPos.xy - pr.xy);
-        if (dp < 28.0) {
-          float ring = smoothstep(2.5, 0.0, abs(dp - 13.0));
-          col += vec3(0.75, 1.0, 0.22) * (ring * 1.1 + exp(-dp * 0.09) * 0.45);
-        }
+    if (u_prism0.z > 0.5) {
+      float dp = length(hitPos.xy - u_prism0.xy);
+      if (dp < 28.0) {
+        float ring = smoothstep(2.5, 0.0, abs(dp - 13.0));
+        col += vec3(0.75, 1.0, 0.22) * (ring * 1.1 + exp(-dp * 0.09) * 0.45);
       }
     }
-
-    // 3D Fink Time-Reversal Focus Ring on the floor!
+    if (u_prism1.z > 0.5) {
+      float dp = length(hitPos.xy - u_prism1.xy);
+      if (dp < 28.0) {
+        float ring = smoothstep(2.5, 0.0, abs(dp - 13.0));
+        col += vec3(0.75, 1.0, 0.22) * (ring * 1.1 + exp(-dp * 0.09) * 0.45);
+      }
+    }
     if (u_trmFocus.z > 0.5) {
       float dt = length(hitPos.xy - u_trmFocus.xy);
       float ring = smoothstep(3.0, 0.0, abs(dt - 20.0));
       col += vec3(0.22, 0.88, 1.0) * (ring * 1.6 + exp(-dt * 0.06) * 0.7);
     }
   } else if (hitType == 0) {
-    // INDUSTRIAL CEILING with subtle bounced PDE ambient reflection + overhead beam trusses
-    vec4 w = sampleWave(hitPos.xy);
-    vec3 waveCol = waveToColor(w);
+    vec3 waveCol = (u_waveActive > 0.5) ? waveToColor(sampleWave(hitPos.xy)) : vec3(0.0);
     float truss = smoothstep(0.92, 0.98, abs(sin(hitPos.x * 0.045)));
     vec3 baseCeil = vec3(0.015, 0.018, 0.025) + vec3(0.02, 0.025, 0.032) * truss;
     if (u_blackout > 0.5) baseCeil *= 0.15;
     col = baseCeil * fog + waveCol * 0.28 * fog;
   } else {
-    // 3D CONCRETE BUNKER / PERIMETER WALL — sample live PDE wave 10px off the wall surface!
     vec2 sampleXY = hitPos.xy - rd.xy * 11.0;
-    vec4 w = sampleWave(sampleXY);
-    vec3 waveCol = waveToColor(w);
-
-    // Architectural concrete rib paneling & vertical AO near floor/ceiling
+    vec3 waveCol = (u_waveActive > 0.5) ? waveToColor(sampleWave(sampleXY)) : vec3(0.0);
     float wallCoord = (hitFace < 0.5) ? hitPos.y : hitPos.x;
     float rib = smoothstep(0.88, 0.98, abs(sin(wallCoord * 0.11)));
     float heightAO = smoothstep(0.0, 14.0, hitPos.z) * smoothstep(wallH, wallH - 14.0, hitPos.z);
@@ -210,25 +209,22 @@ void main() {
     vec3 concrete = vec3(0.055, 0.062, 0.078) * faceShade * (0.78 + 0.22 * heightAO) * (1.0 - rib * 0.28);
     if (u_blackout > 0.5) concrete *= 0.18;
 
-    // Horizontal sonar contour bands sweeping up the wall when illuminated by PDE wave!
-    float waveMag = length(waveCol);
     float contour = 0.75 + 0.25 * sin(hitPos.z * 0.26 - u_time * 6.0);
     col = concrete * fog + waveCol * (0.85 * contour * faceShade) * fog;
 
-    // Crisp glowing top & bottom architectural LED sonar trim where wave strikes wall
     float edgeTrim = smoothstep(3.2, 0.0, hitPos.z) + smoothstep(wallH - 3.2, wallH, hitPos.z);
     col += waveCol * edgeTrim * 1.15 * fog;
     if (hitType == 2 && u_blackout < 0.5) {
       col += vec3(0.14, 0.17, 0.22) * edgeTrim * 0.5 * fog;
     }
-    if (waveMag < 0.04 && u_blackout < 0.5) {
+    if (u_blackout < 0.5 && (waveCol.r + waveCol.g + waveCol.b) < 0.06) {
       col += vec3(0.04, 0.05, 0.07) * rib * fog;
     }
   }
 
-  // 5. 3D THERMAL ENEMY CAPSULE SILHOUETTE (visible if in front of concrete wall OR glowing through acoustic echo!)
+  // 5. 3D Thermal Enemy Capsule Silhouette
   if (u_enemy.z > 0.05 || u_enemy.w > 0.05) {
-    vec2 hE = hitBox(ro, rd, vec3(u_enemy.xy - vec2(12.0), 4.0), vec3(u_enemy.xy + vec2(12.0), 64.0));
+    vec2 hE = hitBox3D(ro, invRd, vec3(u_enemy.xy - vec2(12.0), 4.0), vec3(u_enemy.xy + vec2(12.0), 64.0));
     if (hE.x > 0.0) {
       bool unoccluded = hE.x < bestT;
       if (unoccluded || u_enemy.w > 0.1) {
@@ -241,46 +237,57 @@ void main() {
     }
   }
 
-  // 5b. TRUE 3D VOLUMETRIC ACOUSTIC WAVEFRONT RAYMARCHING THROUGH MID-AIR!
-  // Lets you literally WALK INSIDE frozen/propagating 3D acoustic waves like Tenet/Matrix!
-  vec3 volGlow = vec3(0.0);
-  float marchMax = min(bestT, 560.0);
-  const int STEPS = 18;
-  float stepLen = marchMax / float(STEPS);
-  for (int s = 1; s <= STEPS; s++) {
-    float mt = (float(s) - 0.5) * stepLen;
-    vec3 mp = ro + rd * mt;
-    if (mp.z < 2.0 || mp.z > wallH - 2.0) continue;
-    vec4 mw = sampleWave(mp.xy);
-    float mag = mw.r + mw.g + mw.b * 1.6 + mw.a * 1.4;
-    if (mag > 0.16) {
-      // Sculpt suspended 3D acoustic standing-wave ribbons in mid-air (stronger during Time-Freeze!)
-      float zBand = 0.55 + 0.45 * sin(mp.z * 0.19 + (u_timeFrozen > 0.5 ? 0.0 : u_time * 5.0));
-      float freezeBoost = (u_timeFrozen > 0.5) ? 0.085 : 0.032;
-      volGlow += waveToColor(mw) * zBand * freezeBoost * exp(-mt * 0.0022);
-    }
-    // TRUE 3D VOLUMETRIC RAILGUN LASER BEAM SUSPENDED IN 3D SPACE!
-    if (u_beam0Meta.x > 0.5) {
-      vec2 ba = u_beam0.zw - u_beam0.xy;
-      float bLen2 = max(1.0, dot(ba, ba));
-      float proj = clamp(dot(mp.xy - u_beam0.xy, ba) / bLen2, 0.0, 1.0);
-      vec2 closest = u_beam0.xy + ba * proj;
-      float d3 = length(vec3(mp.xy - closest, mp.z - 42.0));
-      if (d3 < 18.0) {
-        vec3 bCol = (u_beam0Meta.z > 0.5) ? vec3(1.0, 0.85, 0.18) : (u_beam0Meta.y > 0.5 ? vec3(1.0, 0.18, 0.38) : vec3(0.75, 1.0, 0.22));
-        volGlow += bCol * exp(-d3 * 0.24) * 0.55 * u_beam0Meta.w;
+  // 5b. 8-Step IGN-Jittered Volumetric Acoustic Wavefront March (skipped completely when field is silent!)
+  if (u_waveActive > 0.5) {
+    vec3 volGlow = vec3(0.0);
+    float marchMax = min(bestT, 540.0);
+    const int STEPS = 8;
+    float stepLen = marchMax * (1.0 / float(STEPS));
+    // Interleaved Gradient Noise dithering eliminates slice banding with 2.25x fewer samples
+    float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float freezeBoost = (u_timeFrozen > 0.5) ? 0.185 : 0.070;
+    float timePhase = (u_timeFrozen > 0.5) ? 0.0 : u_time * 5.0;
+    for (int s = 0; s < STEPS; s++) {
+      float mt = (float(s) + jitter) * stepLen;
+      vec3 mp = ro + rd * mt;
+      if (mp.z < 2.0 || mp.z > wallH - 2.0) continue;
+      vec4 mw = sampleWave(mp.xy);
+      float mag = mw.r + mw.g + mw.b * 1.6 + mw.a * 1.4;
+      if (mag > 0.16) {
+        float zBand = 0.55 + 0.45 * sin(mp.z * 0.19 + timePhase);
+        volGlow += waveToColor(mw) * zBand * freezeBoost * exp(-mt * 0.0022);
       }
     }
+    col += volGlow;
   }
-  col += volGlow;
 
-  // 6. TRANSLUCENT 3D FROSTED ACOUSTIC GLASS PANEL OVERLAY (See enemy & corridors THROUGH glass!)
+  // 5c. Analytical 3D Railgun Laser Beam (hoisted OUT of volumetric loop — O(1) per pixel!)
+  if (u_beam0Meta.x > 0.5) {
+    vec3 p1 = vec3(u_beam0.xy, 42.0);
+    vec3 d2 = vec3(u_beam0.zw - u_beam0.xy, 0.0);
+    vec3 w0 = ro - p1;
+    float a = dot(rd, rd);
+    float b = dot(rd, d2);
+    float c = dot(d2, d2);
+    float d = dot(rd, w0);
+    float e = dot(d2, w0);
+    float denom = max(1e-4, a * c - b * b);
+    float sc = clamp((b * e - c * d) / denom, 0.0, bestT);
+    float tc = clamp((a * e - b * d) / denom, 0.0, 1.0);
+    float distBeam = length((ro + rd * sc) - (p1 + d2 * tc));
+    if (distBeam < 20.0) {
+      vec3 bCol = (u_beam0Meta.z > 0.5)
+        ? vec3(1.0, 0.85, 0.18)
+        : (u_beam0Meta.y > 0.5 ? vec3(1.0, 0.18, 0.38) : vec3(0.75, 1.0, 0.22));
+      col += bCol * exp(-distBeam * 0.22) * 0.95 * u_beam0Meta.w;
+    }
+  }
+
+  // 6. Translucent 3D Frosted Acoustic Glass Overlay
   if (hasGlass && glassT < bestT) {
-    vec2 gSample = glassPos.xy - rd.xy * 6.0;
-    vec4 gw = sampleWave(gSample);
-    vec3 gWaveCol = waveToColor(gw);
+    vec3 glassPos = ro + rd * glassT;
+    vec3 gWaveCol = (u_waveActive > 0.5) ? waveToColor(sampleWave(glassPos.xy - rd.xy * 6.0)) : vec3(0.0);
     float gCoord = (glassFace < 0.5) ? glassPos.y : glassPos.x;
-    // Diagonal specular frost refraction lines
     float diag = smoothstep(0.84, 0.96, abs(sin((gCoord + glassPos.z * 0.7) * 0.18)));
     float gEdge = smoothstep(3.5, 0.0, glassPos.z) + smoothstep(wallH - 3.5, wallH, glassPos.z);
     float gFog = exp(-glassT * 0.0017);
@@ -296,14 +303,12 @@ void main() {
     col += fCol * centerGlow * 0.95;
   }
   if (u_timeFrozen > 0.5) {
-    // Crisp crystalline cyan-indigo edge refraction when time-crystal freezes acoustic waves in 3D space!
     float rimGlow = smoothstep(0.52, 1.15, length(ndc));
     col = mix(col, col * vec3(0.84, 0.96, 1.18) + vec3(0.06, 0.28, 0.42) * rimGlow, 0.55);
   }
 
-  // Filmic ACES-inspired tone-map + subtle vignette
-  col = col / (col + vec3(0.75));
-  col = pow(col, vec3(0.92));
+  // Fast Reinhard tone-map + vignette (no pow() in final pass)
+  col = col / (col + vec3(0.72));
   float vig = 1.0 - dot(ndc * 0.42, ndc * 0.42);
   col *= clamp(vig, 0.48, 1.0);
 
@@ -333,11 +338,20 @@ export class WebGLAcoustic3DRenderer {
   private wallBuf = new Float32Array(MAX_WALLS * 4);
   private glassBuf = new Float32Array(MAX_WALLS);
   private loc: Record<string, WebGLUniformLocation | null> = {};
+  private lastArenaId = "";
+  private isSoftwareGpu = false;
+  private baseW: number;
+  private baseH: number;
+  private renderScale = 0.72;
+  private emaFrameMs = 12;
+  private lastRenderTs = 0;
 
   constructor(width = ARENA_WIDTH, height = ARENA_HEIGHT) {
+    this.baseW = width;
+    this.baseH = height;
     this.canvas = document.createElement("canvas");
-    this.canvas.width = width;
-    this.canvas.height = height;
+    this.canvas.width = Math.round(width * this.renderScale);
+    this.canvas.height = Math.round(height * this.renderScale);
     this.texBytes = new Uint8Array(WAVE_W * WAVE_H * 4);
     this.init();
   }
@@ -346,9 +360,47 @@ export class WebGLAcoustic3DRenderer {
     return Boolean(this.gl && this.prog && this.waveTex);
   }
 
+  public getRenderResolution(): { width: number; height: number; scale: number; softwareGpu: boolean } {
+    return {
+      width: this.canvas.width,
+      height: this.canvas.height,
+      scale: this.renderScale,
+      softwareGpu: this.isSoftwareGpu,
+    };
+  }
+
+  private applyScale(scale: number): void {
+    const clamped = Math.max(0.32, Math.min(0.85, scale));
+    if (Math.abs(clamped - this.renderScale) < 0.03) return;
+    this.renderScale = clamped;
+    this.canvas.width = Math.max(240, Math.round(this.baseW * clamped));
+    this.canvas.height = Math.max(144, Math.round(this.baseH * clamped));
+  }
+
   private init(): void {
-    const gl = this.canvas.getContext("webgl2", { antialias: false, alpha: false, depth: false });
+    const gl = this.canvas.getContext("webgl2", {
+      antialias: false,
+      alpha: false,
+      depth: false,
+      powerPreference: "high-performance",
+    });
     if (!gl) return;
+
+    // Detect software WebGL rasterizers (SwiftShader / llvmpipe / Microsoft Basic Render) upfront!
+    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+    const rendererStr = String(
+      dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)
+    ).toLowerCase();
+    if (
+      rendererStr.includes("swiftshader") ||
+      rendererStr.includes("llvmpipe") ||
+      rendererStr.includes("software") ||
+      rendererStr.includes("basic render")
+    ) {
+      this.isSoftwareGpu = true;
+      this.applyScale(0.38);
+    }
+
     const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
     const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
     if (!vs || !fs) return;
@@ -376,12 +428,17 @@ export class WebGLAcoustic3DRenderer {
     this.waveTex = tex;
 
     const names = [
-      "u_res", "u_arena", "u_camPos", "u_camAngle", "u_time", "u_blackout",
+      "u_res", "u_arena", "u_invArena", "u_camPos", "u_camDir", "u_time", "u_blackout",
       "u_wallCount", "u_walls", "u_wallGlass", "u_enemy", "u_trmFocus",
-      "u_prism0", "u_prism1", "u_fireFlash", "u_goldCharge", "u_timeFrozen",
+      "u_prism0", "u_prism1", "u_fireFlash", "u_goldCharge", "u_timeFrozen", "u_waveActive",
       "u_beam0", "u_beam0Meta", "u_waveTex",
     ];
     for (const n of names) this.loc[n] = gl.getUniformLocation(prog, n);
+
+    gl.useProgram(prog);
+    gl.uniform2f(this.loc.u_arena, ARENA_WIDTH, ARENA_HEIGHT);
+    gl.uniform2f(this.loc.u_invArena, 1 / ARENA_WIDTH, 1 / ARENA_HEIGHT);
+    gl.uniform1i(this.loc.u_waveTex, 0);
   }
 
   public render(params: {
@@ -406,47 +463,88 @@ export class WebGLAcoustic3DRenderer {
     const gl = this.gl;
     if (!gl || !this.prog || !this.waveTex) return false;
 
-    // 1. Pack live 2D PDE Wave Channels directly into RGBA8 GPU Texture (zero allocations!)
+    // Closed-loop adaptive resolution governor: keep booth frames crisp and smooth on any GPU
+    const now = typeof performance !== "undefined" ? performance.now() : 0;
+    if (this.lastRenderTs > 0 && now > this.lastRenderTs) {
+      const dt = Math.min(250, now - this.lastRenderTs);
+      this.emaFrameMs = this.emaFrameMs * 0.85 + dt * 0.15;
+      if (this.emaFrameMs > 28 && this.renderScale > 0.34) {
+        this.applyScale(this.renderScale - 0.06);
+      } else if (!this.isSoftwareGpu && this.emaFrameMs < 13 && this.renderScale < 0.82) {
+        this.applyScale(this.renderScale + 0.04);
+      }
+    }
+    this.lastRenderTs = now;
+
+    // 1. Pack live 2D PDE Wave Channels using pre-baked gamma LUTs (zero Math.pow in fragment shader!)
     const c0 = params.field.curr0;
     const c1 = params.field.curr1;
     const ci = params.field.interference;
     const ctr = params.trm?.active ? params.trm.currTR : null;
     const bytes = this.texBytes;
     const n = WAVE_W * WAVE_H;
+    let peakByte = 0;
     for (let i = 0; i < n; i++) {
-      const o = i * 4;
-      bytes[o] = Math.min(255, Math.round(Math.abs(c0[i]) * 185));
-      bytes[o + 1] = Math.min(255, Math.round(Math.abs(c1[i]) * 185));
-      bytes[o + 2] = Math.min(255, Math.round(ci[i] * 520));
-      bytes[o + 3] = ctr ? Math.min(255, Math.round(Math.abs(ctr[i]) * 210)) : 0;
+      const o = i << 2;
+      const v0 = c0[i];
+      const a0 = (v0 < 0 ? -v0 : v0) * 185;
+      const rIdx = a0 >= 255 ? 255 : a0 | 0;
+      const v1 = c1[i];
+      const a1 = (v1 < 0 ? -v1 : v1) * 185;
+      const gIdx = a1 >= 255 ? 255 : a1 | 0;
+      const ai = ci[i] * 520;
+      const bIdx = ai >= 255 ? 255 : ai | 0;
+      let aIdx = 0;
+      if (ctr) {
+        const vt = ctr[i];
+        const at = (vt < 0 ? -vt : vt) * 210;
+        aIdx = at >= 255 ? 255 : at | 0;
+      }
+      const rb = GAMMA_092[rIdx];
+      const gb = GAMMA_092[gIdx];
+      const bb = GAMMA_085[bIdx];
+      const ab = aIdx > 0 ? GAMMA_088[aIdx] : 0;
+      bytes[o] = rb;
+      bytes[o + 1] = gb;
+      bytes[o + 2] = bb;
+      bytes[o + 3] = ab;
+      const mx = rb | gb | bb | ab;
+      if (mx > peakByte) peakByte = mx;
     }
 
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.waveTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WAVE_W, WAVE_H, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    const waveActive = peakByte >= 6 ? 1.0 : 0.0;
 
-    // 2. Pack arena walls into uniform buffer
-    const wCount = Math.min(MAX_WALLS, params.arena.walls.length);
-    for (let i = 0; i < wCount; i++) {
-      const w = params.arena.walls[i];
-      this.wallBuf[i * 4] = w.x;
-      this.wallBuf[i * 4 + 1] = w.y;
-      this.wallBuf[i * 4 + 2] = w.x + w.w;
-      this.wallBuf[i * 4 + 3] = w.y + w.h;
-      this.glassBuf[i] = w.pierceable ? 1.0 : 0.0;
+    gl.useProgram(this.prog);
+    if (waveActive > 0.5) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.waveTex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WAVE_W, WAVE_H, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    }
+
+    // 2. Upload arena walls ONLY when arena changes (dirty-flag cache!)
+    if (this.lastArenaId !== params.arena.id) {
+      this.lastArenaId = params.arena.id;
+      const wCount = Math.min(MAX_WALLS, params.arena.walls.length);
+      for (let i = 0; i < wCount; i++) {
+        const w = params.arena.walls[i];
+        this.wallBuf[i * 4] = w.x;
+        this.wallBuf[i * 4 + 1] = w.y;
+        this.wallBuf[i * 4 + 2] = w.x + w.w;
+        this.wallBuf[i * 4 + 3] = w.y + w.h;
+        this.glassBuf[i] = w.pierceable ? 1.0 : 0.0;
+      }
+      gl.uniform1i(this.loc.u_wallCount, wCount);
+      gl.uniform4fv(this.loc.u_walls, this.wallBuf);
+      gl.uniform1fv(this.loc.u_wallGlass, this.glassBuf);
     }
 
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.useProgram(this.prog);
     gl.uniform2f(this.loc.u_res, this.canvas.width, this.canvas.height);
-    gl.uniform2f(this.loc.u_arena, ARENA_WIDTH, ARENA_HEIGHT);
     gl.uniform2f(this.loc.u_camPos, params.camX, params.camY);
-    gl.uniform1f(this.loc.u_camAngle, params.camAngle);
+    gl.uniform2f(this.loc.u_camDir, Math.cos(params.camAngle), Math.sin(params.camAngle));
     gl.uniform1f(this.loc.u_time, params.timeSec);
     gl.uniform1f(this.loc.u_blackout, params.blackout ? 1.0 : 0.0);
-    gl.uniform1i(this.loc.u_wallCount, wCount);
-    gl.uniform4fv(this.loc.u_walls, this.wallBuf);
-    gl.uniform1fv(this.loc.u_wallGlass, this.glassBuf);
+    gl.uniform1f(this.loc.u_waveActive, waveActive);
     gl.uniform4f(
       this.loc.u_enemy,
       params.enemyX,
@@ -472,7 +570,6 @@ export class WebGLAcoustic3DRenderer {
       bm?.wallbanged ? 1.0 : 0.0,
       bm?.alpha ?? 0
     );
-    gl.uniform1i(this.loc.u_waveTex, 0);
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return true;

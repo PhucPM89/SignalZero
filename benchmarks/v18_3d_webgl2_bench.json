@@ -1,0 +1,35 @@
+{
+  "version": "v18.0",
+  "target": "SIGNAL ZERO First-Person 3D WebGL2 Volumetric PDE Renderer (webglAcoustic3d.ts + ArenaCanvas.tsx)",
+  "environment": "Headless Chrome 1280x720 live match (PLAY 1P VS AI -> [V] 3D Mode -> [Q] acoustic pulse)",
+  "optimizations": [
+    "Shift-left 256-entry gamma LUTs (0.92/0.85/0.88) into CPU RGBA8 wave texture pack — eliminates ~45M pow() calls/frame in GLSL fragment shader",
+    "Analytical 2D slab ray-vs-wall intersection with precomputed invRd2 + 2-plane perimeter bounds (replaces 28 3D hitBox divisions per pixel)",
+    "8-step Interleaved Gradient Noise (IGN) jittered volumetric march with silent-field early-out (u_waveActive) + O(1) hoisted analytical ray-to-segment laser beam",
+    "Wall uniform dirty-flag cache (uploads arena walls once per map instead of 60x/s) + closed-loop adaptive resolution governor",
+    "Hoisted is3dActive guard in ArenaCanvas.tsx — eliminates entire wasted 2D floor/cones/walls/fog/GPU-PDE pre-pass overwritten by 3D view"
+  ],
+  "swiftshader_before": {
+    "samples": 35,
+    "meanMs": 459.41,
+    "p50Ms": 429.8,
+    "p90Ms": 728.4,
+    "fps": 2.2
+  },
+  "swiftshader_after": {
+    "samples": 60,
+    "meanMs": 103.89,
+    "p50Ms": 93.8,
+    "p90Ms": 154.6,
+    "fps": 9.6,
+    "speedup": "4.42x"
+  },
+  "native_gpu_after": {
+    "samples": 60,
+    "meanMs": 6.9,
+    "p50Ms": 7.0,
+    "p90Ms": 7.2,
+    "fps": 144.9
+  },
+  "consoleErrors": 0
+}

@@ -127,13 +127,21 @@ export const ArenaCanvas: React.FC<Props> = ({
       : null;
 
     const xray = viewMode === "xray" || isKillcam || state.phase === "attract";
+    const p0 = kcFrame ? { ...state.operators[0], ...kcFrame.p0 } : state.operators[0];
+    const p1 = kcFrame ? { ...state.operators[1], ...kcFrame.p1 } : state.operators[1];
+    const is3dActive =
+      view3D &&
+      (((state.phase === "playing" || state.phase === "countdown") && !xray && p0.alive) ||
+        (isKillcam && viewMode === "player"));
     const shKey = (state.shatteredWallIndices || []).join(",");
-    const staticKey = `${state.arenaId}|${shKey}|${xray ? 1 : 0}`;
-    if (!staticCacheRef.current || staticCacheRef.current.key !== staticKey) {
-      staticCacheRef.current = {
-        key: staticKey,
-        layers: bakeStaticArenaLayers(baseArena, shatteredSet, xray),
-      };
+    if (!is3dActive) {
+      const staticKey = `${state.arenaId}|${shKey}|${xray ? 1 : 0}`;
+      if (!staticCacheRef.current || staticCacheRef.current.key !== staticKey) {
+        staticCacheRef.current = {
+          key: staticKey,
+          layers: bakeStaticArenaLayers(baseArena, shatteredSet, xray),
+        };
+      }
     }
 
     ctx.save();
@@ -141,114 +149,114 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.translate(Math.sin(state.tick * 1.9) * state.shakePower, Math.cos(state.tick * 2.3) * state.shakePower);
     }
 
-    // 1 & 2. Pre-baked Concrete Floor + Expansion Grid + Riveted Steel Acoustic Plates (1 fast blit!)
-    ctx.drawImage(staticCacheRef.current.layers.floor, 0, 0);
+    // Skip entire 2D floor/cones/walls/fog pass when First-Person 3D WebGL2 view overwrites the full frame!
+    if (!is3dActive && staticCacheRef.current) {
+      // 1 & 2. Pre-baked Concrete Floor + Expansion Grid + Riveted Steel Acoustic Plates (1 fast blit!)
+      ctx.drawImage(staticCacheRef.current.layers.floor, 0, 0);
 
-    const p0 = kcFrame ? { ...state.operators[0], ...kcFrame.p0 } : state.operators[0];
-    const p1 = kcFrame ? { ...state.operators[1], ...kcFrame.p1 } : state.operators[1];
-
-    // 3. Dynamic 2D Raycast Tactical Vision Cones (Acid-Lime vs Thermal-Infrared)
-    const drawCone = (op: typeof p0, colorFill: string, colorStroke: string) => {
-      if (!op.alive) return;
-      const poly = computeVisionConePolygon(arena, op.x, op.y, op.angle, 1.28, 360, 48);
-      ctx.save();
-      ctx.beginPath();
-      poly.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-      ctx.closePath();
-      const grad = ctx.createRadialGradient(op.x, op.y, 12, op.x, op.y, 360);
-      grad.addColorStop(0, colorFill);
-      grad.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = grad;
-      ctx.fill();
-      ctx.strokeStyle = colorStroke;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.restore();
-    };
-
-    if (xray) {
-      if (!blackout) {
-        drawCone(p0, "rgba(185, 255, 44, 0.20)", "rgba(185, 255, 44, 0.30)");
-        drawCone(p1, "rgba(255, 42, 95, 0.20)", "rgba(255, 42, 95, 0.30)");
-      }
-    } else if (!blackout) {
-      drawCone(p0, "rgba(185, 255, 44, 0.26)", "rgba(185, 255, 44, 0.38)");
-      if (state.mode === "2p-duel") {
-        drawCone(p1, "rgba(255, 42, 95, 0.22)", "rgba(255, 42, 95, 0.32)");
-      }
-    }
-
-    // 4. Pre-baked 2.5D Extruded Beveled Architectural Walls & Acoustic Glass (1 fast blit!)
-    ctx.drawImage(staticCacheRef.current.layers.walls, 0, 0);
-
-    // 4b. True Pitch-Black Fog-of-War Shadow Mask (Player View ONLY — in BLACKOUT mode even vision cones die!)
-    if (!xray) {
-      const cone0 = !blackout && p0.alive ? computeVisionConePolygon(arena, p0.x, p0.y, p0.angle, 1.28, 360, 64) : [];
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-      if (cone0.length > 2) {
-        cone0.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+      // 3. Dynamic 2D Raycast Tactical Vision Cones (Acid-Lime vs Thermal-Infrared)
+      const drawCone = (op: typeof p0, colorFill: string, colorStroke: string) => {
+        if (!op.alive) return;
+        const poly = computeVisionConePolygon(arena, op.x, op.y, op.angle, 1.28, 360, 48);
+        ctx.save();
+        ctx.beginPath();
+        poly.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
         ctx.closePath();
+        const grad = ctx.createRadialGradient(op.x, op.y, 12, op.x, op.y, 360);
+        grad.addColorStop(0, colorFill);
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.strokeStyle = colorStroke;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      if (xray) {
+        if (!blackout) {
+          drawCone(p0, "rgba(185, 255, 44, 0.20)", "rgba(185, 255, 44, 0.30)");
+          drawCone(p1, "rgba(255, 42, 95, 0.20)", "rgba(255, 42, 95, 0.30)");
+        }
+      } else if (!blackout) {
+        drawCone(p0, "rgba(185, 255, 44, 0.26)", "rgba(185, 255, 44, 0.38)");
+        if (state.mode === "2p-duel") {
+          drawCone(p1, "rgba(255, 42, 95, 0.22)", "rgba(255, 42, 95, 0.32)");
+        }
       }
-      if (p0.alive) {
-        const selfR = blackout ? 44 : 64;
-        ctx.moveTo(p0.x + selfR, p0.y);
-        ctx.arc(p0.x, p0.y, selfR, 0, Math.PI * 2);
-      }
-      if (!blackout && state.mode === "2p-duel" && p1.alive) {
-        const cone1 = computeVisionConePolygon(arena, p1.x, p1.y, p1.angle, 1.28, 360, 56);
-        if (cone1.length > 2) {
-          cone1.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+
+      // 4. Pre-baked 2.5D Extruded Beveled Architectural Walls & Acoustic Glass (1 fast blit!)
+      ctx.drawImage(staticCacheRef.current.layers.walls, 0, 0);
+
+      // 4b. True Pitch-Black Fog-of-War Shadow Mask (Player View ONLY — in BLACKOUT mode even vision cones die!)
+      if (!xray) {
+        const cone0 = !blackout && p0.alive ? computeVisionConePolygon(arena, p0.x, p0.y, p0.angle, 1.28, 360, 64) : [];
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+        if (cone0.length > 2) {
+          cone0.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
           ctx.closePath();
         }
-        ctx.moveTo(p1.x + 64, p1.y);
-        ctx.arc(p1.x, p1.y, 64, 0, Math.PI * 2);
+        if (p0.alive) {
+          const selfR = blackout ? 44 : 64;
+          ctx.moveTo(p0.x + selfR, p0.y);
+          ctx.arc(p0.x, p0.y, selfR, 0, Math.PI * 2);
+        }
+        if (!blackout && state.mode === "2p-duel" && p1.alive) {
+          const cone1 = computeVisionConePolygon(arena, p1.x, p1.y, p1.angle, 1.28, 360, 56);
+          if (cone1.length > 2) {
+            cone1.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+            ctx.closePath();
+          }
+          ctx.moveTo(p1.x + 64, p1.y);
+          ctx.arc(p1.x, p1.y, 64, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = blackout ? "rgba(2, 2, 4, 0.97)" : "rgba(3, 3, 5, 0.93)";
+        ctx.fill("evenodd");
+        ctx.restore();
       }
-      ctx.fillStyle = blackout ? "rgba(2, 2, 4, 0.97)" : "rgba(3, 3, 5, 0.93)";
-      ctx.fill("evenodd");
-      ctx.restore();
-    }
 
-    // 4b-ECHO. Neon Acoustic Wall-Echo Illumination (Zero Dead-Black Void — Sound Paints the Architecture!)
-    if (!xray) {
-      baseArena.walls.forEach((w, idx) => {
-        if (shatteredSet.has(idx)) return;
-        const cx = w.x + w.w * 0.5;
-        const cy = w.y + w.h * 0.5;
-        const halfDiag = Math.hypot(w.w, w.h) * 0.5;
-        let maxEcho = 0;
-        let hitColor = w.pierceable ? "56, 189, 248" : "0, 174, 255";
-        for (const r of state.ripples) {
-          const curR = (r.age / Math.max(0.01, r.maxAge)) * r.maxRadius;
-          const dist = Math.hypot(cx - r.x, cy - r.y);
-          const ringDelta = Math.abs(dist - curR);
-          if (ringDelta < halfDiag + 44) {
-            const fade = Math.max(0, 1 - r.age / r.maxAge);
-            const strength = fade * Math.max(0, 1 - ringDelta / (halfDiag + 44));
-            if (strength > maxEcho) {
-              maxEcho = strength;
-              hitColor = r.isDecoy
-                ? "250, 204, 21"
-                : r.owner === 0
-                ? "185, 255, 44"
-                : "255, 42, 95";
+      // 4b-ECHO. Neon Acoustic Wall-Echo Illumination (Zero Dead-Black Void — Sound Paints the Architecture!)
+      if (!xray) {
+        baseArena.walls.forEach((w, idx) => {
+          if (shatteredSet.has(idx)) return;
+          const cx = w.x + w.w * 0.5;
+          const cy = w.y + w.h * 0.5;
+          const halfDiag = Math.hypot(w.w, w.h) * 0.5;
+          let maxEcho = 0;
+          let hitColor = w.pierceable ? "56, 189, 248" : "0, 174, 255";
+          for (const r of state.ripples) {
+            const curR = (r.age / Math.max(0.01, r.maxAge)) * r.maxRadius;
+            const dist = Math.hypot(cx - r.x, cy - r.y);
+            const ringDelta = Math.abs(dist - curR);
+            if (ringDelta < halfDiag + 44) {
+              const fade = Math.max(0, 1 - r.age / r.maxAge);
+              const strength = fade * Math.max(0, 1 - ringDelta / (halfDiag + 44));
+              if (strength > maxEcho) {
+                maxEcho = strength;
+                hitColor = r.isDecoy
+                  ? "250, 204, 21"
+                  : r.owner === 0
+                  ? "185, 255, 44"
+                  : "255, 42, 95";
+              }
             }
           }
-        }
-        ctx.save();
-        // Crisp faint tactical wireframe outline so booth spectators always read arena geometry
-        const baseAlpha = w.pierceable ? 0.24 : 0.13;
-        if (maxEcho > 0.22) {
-          ctx.strokeStyle = `rgba(${hitColor}, ${(maxEcho * 0.28).toFixed(2)})`;
-          ctx.lineWidth = 6;
+          ctx.save();
+          // Crisp faint tactical wireframe outline so booth spectators always read arena geometry
+          const baseAlpha = w.pierceable ? 0.24 : 0.13;
+          if (maxEcho > 0.22) {
+            ctx.strokeStyle = `rgba(${hitColor}, ${(maxEcho * 0.28).toFixed(2)})`;
+            ctx.lineWidth = 6;
+            ctx.strokeRect(w.x, w.y, w.w, w.h);
+          }
+          ctx.strokeStyle = `rgba(${hitColor}, ${(baseAlpha + maxEcho * 0.78).toFixed(2)})`;
+          ctx.lineWidth = maxEcho > 0.18 ? 2.2 : 1.1;
           ctx.strokeRect(w.x, w.y, w.w, w.h);
-        }
-        ctx.strokeStyle = `rgba(${hitColor}, ${(baseAlpha + maxEcho * 0.78).toFixed(2)})`;
-        ctx.lineWidth = maxEcho > 0.18 ? 2.2 : 1.1;
-        ctx.strokeRect(w.x, w.y, w.w, w.h);
-        ctx.restore();
-      });
+          ctx.restore();
+        });
+      }
     }
 
     // 4b-PDE. REAL-TIME 2D ACOUSTIC WAVE-EQUATION PDE INTERFERENCE FIELD (Diffracts around corners & bounces off concrete!)
@@ -321,6 +329,30 @@ export const ArenaCanvas: React.FC<Props> = ({
       if (wState.resonanceFlash.ttl <= 0) wState.resonanceFlash = null;
     }
 
+    // 4b-3D. TRUE 60FPS GPU WEBGL2 GLSL 3D RAYTRACED ACOUSTIC-PDE ECHOLOCATION VIEW ([V])!
+    // Executed BEFORE 2D PDE blitting so 3D mode pays zero redundant 2D/GPU-PDE texture work!
+    if (is3dActive) {
+      renderFirstPerson3DView({
+        ctx,
+        state,
+        arena,
+        p0,
+        p1,
+        isKillcam,
+        blackout,
+        timeFrozen,
+        prisms,
+        field: wState.field,
+        trm: wState.trm,
+        trmFocusActive: trmStep.active && Boolean(trmStep.focusPeak),
+        p2Energy: waveTel.p2Energy,
+        hasResonanceFlash: Boolean(wState.resonanceFlash),
+        gpuRef: webgl3DRef,
+      });
+      ctx.restore();
+      return;
+    }
+
     const gpuCanvas =
       !timeFrozen && !wState.trm.active && gpuWaveRef.current?.isReady()
         ? gpuWaveRef.current.stepAndRender(gpuImpulses, 2, blackout ? 0.92 : 0.78, { x: p1.x, y: p1.y, alive: p1.alive })
@@ -345,29 +377,6 @@ export const ArenaCanvas: React.FC<Props> = ({
           ctx.restore();
         }
       }
-    }
-
-    // 4b-3D. TRUE 60FPS GPU WEBGL2 GLSL 3D RAYTRACED ACOUSTIC-PDE ECHOLOCATION VIEW ([V])!
-    if (view3D && (((state.phase === "playing" || state.phase === "countdown") && !xray && p0.alive) || (isKillcam && viewMode === "player"))) {
-      renderFirstPerson3DView({
-        ctx,
-        state,
-        arena,
-        p0,
-        p1,
-        isKillcam,
-        blackout,
-        timeFrozen,
-        prisms,
-        field: wState.field,
-        trm: wState.trm,
-        trmFocusActive: trmStep.active && Boolean(trmStep.focusPeak),
-        p2Energy: waveTel.p2Energy,
-        hasResonanceFlash: Boolean(wState.resonanceFlash),
-        gpuRef: webgl3DRef,
-      });
-      ctx.restore();
-      return;
     }
 
     // 4b-PRISM. Deployable [Q] TDOA Acoustic Prisms — sample enemy PDE channel gradient around blind corners!
