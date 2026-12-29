@@ -32,6 +32,7 @@ import {
   triggerVoiceSonar,
   type MatchMode,
   type MatchState,
+  type WeaponKit,
 } from "./engine/simulation";
 import { ArenaCanvas } from "./components/ArenaCanvas";
 import type { AcousticPrism } from "./engine/waveGrid";
@@ -277,6 +278,15 @@ export default function App() {
         toggleFps3D();
       } else if (code === "KeyB") {
         setBlackoutMode((v) => !v);
+      } else if (code === "Digit1") {
+        stateRef.current.operators[0].kit = "railgun";
+        setRenderState({ ...stateRef.current });
+      } else if (code === "Digit2") {
+        stateRef.current.operators[0].kit = "ricochet";
+        setRenderState({ ...stateRef.current });
+      } else if (code === "Digit3") {
+        stateRef.current.operators[0].kit = "dash";
+        setRenderState({ ...stateRef.current });
       } else if (code === "KeyE") {
         pendingDecoy0Ref.current = true;
       } else if (code === "Enter") {
@@ -737,6 +747,10 @@ export default function App() {
         onToggleMic={() => { handleToggleMic(); setFxOpen(false); }}
         onOpenOps={() => switchScreen("ops")}
         onToggleMute={handleToggleMute}
+        onSelectKit={(kit: WeaponKit) => {
+          stateRef.current.operators[0].kit = kit;
+          setRenderState({ ...stateRef.current });
+        }}
       />
       {renderState.phase === "playing" && (
         <TouchControls

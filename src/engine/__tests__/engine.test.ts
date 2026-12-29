@@ -291,4 +291,60 @@ describe("SIGNAL ZERO — 60Hz Deterministic Acoustic & Raycast Physics Suite", 
     };
     expect(run()).toEqual(run());
   });
+
+  it("v26.0 RICOCHET bank-shot reflects off boundary wall and scores RICOCHET BANK KILL (+600)", () => {
+    const st = createMatchState("nexus-grid", "2p-duel", "ACE", "GHOST", "playing");
+    st.operators[0].kit = "ricochet";
+    st.operators[0].x = 120;
+    st.operators[0].y = 120;
+    st.operators[1].x = 360;
+    st.operators[1].y = 120;
+    // Shoot at -45 deg up into top arena wall (y=0) at x=240 -> reflects at +45 deg straight into (360, 120)!
+    stepMatch(
+      st,
+      { moveX: 0, moveY: 0, aimAngle: -Math.PI / 4, silent: false, fire: true, decoy: false },
+      { moveX: 0, moveY: 0, aimAngle: Math.PI, silent: false, fire: false, decoy: false },
+      1 / 60
+    );
+    expect(st.operators[1].alive).toBe(false);
+    expect(st.beams.some((b) => b.isRicochet)).toBe(true);
+    expect(st.killcamHeadline).toContain("RICOCHET BANK KILL");
+    expect(st.killShockwave).not.toBeNull();
+    expect(st.hitstopSec).toBeGreaterThan(0);
+  });
+
+  it("v26.0 PHANTOM DASH leaves neon trails and silently slices nearby opponent", () => {
+    const st = createMatchState("nexus-grid", "2p-duel", "ACE", "GHOST", "playing");
+    st.operators[0].kit = "dash";
+    st.operators[0].x = 120;
+    st.operators[0].y = 120;
+    st.operators[1].x = 210;
+    st.operators[1].y = 120;
+    stepMatch(
+      st,
+      { moveX: 0, moveY: 0, aimAngle: 0, silent: false, fire: true, decoy: false },
+      { moveX: 0, moveY: 0, aimAngle: Math.PI, silent: false, fire: false, decoy: false },
+      1 / 60
+    );
+    expect(st.dashTrails.length).toBeGreaterThan(0);
+    expect(st.operators[1].alive).toBe(false);
+    expect(st.killcamHeadline).toContain("PHANTOM BLADE SLASH");
+  });
+
+  it("v26.0 Sudden Death Plasma Ring shrinks below 8.0s and exposes out-of-bounds players", () => {
+    const st = createMatchState("nexus-grid", "2p-duel", "ACE", "GHOST", "playing");
+    st.roundClockSec = 4.0;
+    st.tick = 19;
+    st.operators[0].x = 60;
+    st.operators[0].y = 60;
+    stepMatch(
+      st,
+      { moveX: 0, moveY: 0, aimAngle: 0, silent: true, fire: false, decoy: false },
+      { moveX: 0, moveY: 0, aimAngle: Math.PI, silent: true, fire: false, decoy: false },
+      1 / 60
+    );
+    expect(st.suddenDeathRadius).toBeLessThan(350);
+    expect(st.suddenDeathAnnounced).toBe(true);
+    expect(st.ripples.some((r) => r.owner === 0 && r.isShot)).toBe(true);
+  });
 });

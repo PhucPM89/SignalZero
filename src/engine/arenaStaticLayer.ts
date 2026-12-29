@@ -34,11 +34,26 @@ export function bakeStaticArenaLayers(
   const fctx = floor.getContext("2d");
 
   if (fctx) {
-    fctx.fillStyle = xray ? "#0B0C10" : "#07080B";
+    // Rich cyber-tactical midnight indigo arena floor with subtle stage vignette
+    fctx.fillStyle = xray ? "#0A101E" : "#070B14";
     fctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
 
-    // Architectural concrete expansion joints (single batched path)
-    fctx.strokeStyle = xray ? "rgba(255, 255, 255, 0.045)" : "rgba(255, 255, 255, 0.03)";
+    const stageGrad = fctx.createRadialGradient(
+      ARENA_WIDTH / 2,
+      ARENA_HEIGHT / 2,
+      40,
+      ARENA_WIDTH / 2,
+      ARENA_HEIGHT / 2,
+      ARENA_WIDTH * 0.62
+    );
+    stageGrad.addColorStop(0, xray ? "rgba(56, 189, 248, 0.095)" : "rgba(56, 189, 248, 0.065)");
+    stageGrad.addColorStop(0.55, "rgba(15, 23, 42, 0.04)");
+    stageGrad.addColorStop(1, "rgba(2, 4, 10, 0.55)");
+    fctx.fillStyle = stageGrad;
+    fctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+
+    // Architectural glowing cyan-slate grid (single batched path)
+    fctx.strokeStyle = xray ? "rgba(56, 189, 248, 0.085)" : "rgba(56, 189, 248, 0.055)";
     fctx.lineWidth = 1;
     fctx.beginPath();
     for (let x = 0; x <= ARENA_WIDTH; x += 60) {
@@ -51,17 +66,47 @@ export function bakeStaticArenaLayers(
     }
     fctx.stroke();
 
-    // Subtle Swiss architectural floor stencils
+    // Subtle tactical grid intersection ticks
+    fctx.fillStyle = xray ? "rgba(185, 255, 44, 0.22)" : "rgba(56, 189, 248, 0.16)";
+    for (let x = 60; x < ARENA_WIDTH; x += 120) {
+      for (let y = 60; y < ARENA_HEIGHT; y += 120) {
+        fctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+      }
+    }
+
+    // Illuminated tactical arena floor geometry & lane stencils
     fctx.save();
-    fctx.font = "800 34px 'JetBrains Mono', monospace";
-    fctx.fillStyle = "rgba(255, 255, 255, 0.028)";
-    fctx.textAlign = "center";
-    fctx.fillText("SEC-01", 190, 82);
-    fctx.fillText("SEC-02", ARENA_WIDTH - 190, ARENA_HEIGHT - 46);
-    fctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+    fctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
+    fctx.lineWidth = 1.2;
+    fctx.setLineDash([8, 6]);
     fctx.beginPath();
-    fctx.arc(ARENA_WIDTH / 2, ARENA_HEIGHT / 2, 130, 0, Math.PI * 2);
+    fctx.arc(ARENA_WIDTH / 2, ARENA_HEIGHT / 2, 132, 0, Math.PI * 2);
     fctx.stroke();
+    fctx.setLineDash([]);
+    fctx.strokeStyle = "rgba(185, 255, 44, 0.11)";
+    fctx.beginPath();
+    fctx.arc(ARENA_WIDTH / 2, ARENA_HEIGHT / 2, 72, 0, Math.PI * 2);
+    fctx.stroke();
+
+    // Spawn side color washes (Left = Acid Lime ALPHA, Right = Crimson GHOST)
+    const leftSpawn = fctx.createLinearGradient(0, 0, 170, 0);
+    leftSpawn.addColorStop(0, "rgba(185, 255, 44, 0.08)");
+    leftSpawn.addColorStop(1, "rgba(185, 255, 44, 0)");
+    fctx.fillStyle = leftSpawn;
+    fctx.fillRect(0, 0, 170, ARENA_HEIGHT);
+
+    const rightSpawn = fctx.createLinearGradient(ARENA_WIDTH - 170, 0, ARENA_WIDTH, 0);
+    rightSpawn.addColorStop(0, "rgba(255, 42, 95, 0)");
+    rightSpawn.addColorStop(1, "rgba(255, 42, 95, 0.08)");
+    fctx.fillStyle = rightSpawn;
+    fctx.fillRect(ARENA_WIDTH - 170, 0, 170, ARENA_HEIGHT);
+
+    fctx.font = "800 32px 'JetBrains Mono', monospace";
+    fctx.fillStyle = "rgba(185, 255, 44, 0.065)";
+    fctx.textAlign = "center";
+    fctx.fillText("ALPHA-01", 190, 82);
+    fctx.fillStyle = "rgba(255, 42, 95, 0.065)";
+    fctx.fillText("GHOST-02", ARENA_WIDTH - 190, ARENA_HEIGHT - 46);
     fctx.restore();
 
     // Riveted Brushed-Steel Metal Acoustic Zones (1.6x Sonar Amplifier)
@@ -125,48 +170,50 @@ export function bakeStaticArenaLayers(
       }
 
       if (w.pierceable) {
-        wctx.fillStyle = "rgba(224, 242, 254, 0.14)";
+        // Luminous cyan-plasma acoustic glass panel
+        wctx.fillStyle = "rgba(56, 189, 248, 0.24)";
         wctx.fillRect(w.x, w.y, w.w, w.h);
 
         wctx.save();
         wctx.beginPath();
         wctx.rect(w.x, w.y, w.w, w.h);
         wctx.clip();
-        wctx.strokeStyle = "rgba(255, 255, 255, 0.32)";
+        wctx.strokeStyle = "rgba(186, 230, 253, 0.48)";
         wctx.lineWidth = 2;
         wctx.beginPath();
-        for (let s = -w.h; s < w.w + w.h; s += 16) {
+        for (let s = -w.h; s < w.w + w.h; s += 14) {
           wctx.moveTo(w.x + s, w.y + w.h);
-          wctx.lineTo(w.x + s + 18, w.y);
+          wctx.lineTo(w.x + s + 16, w.y);
         }
         wctx.stroke();
         wctx.restore();
 
-        wctx.strokeStyle = "#E0F2FE";
-        wctx.lineWidth = 1.6;
+        wctx.strokeStyle = "#38BDF8";
+        wctx.lineWidth = 2;
         wctx.strokeRect(w.x, w.y, w.w, w.h);
-        wctx.strokeStyle = "rgba(185, 255, 44, 0.55)";
+        wctx.strokeStyle = "rgba(185, 255, 44, 0.65)";
         wctx.lineWidth = 1;
         wctx.strokeRect(w.x + 2.5, w.y + 2.5, Math.max(2, w.w - 5), Math.max(2, w.h - 5));
       } else {
-        wctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+        wctx.fillStyle = "rgba(0, 0, 0, 0.72)";
         wctx.fillRect(w.x + 6, w.y + 8, w.w, w.h);
 
         const wallGrad = wctx.createLinearGradient(w.x, w.y, w.x + w.w, w.y + w.h);
-        wallGrad.addColorStop(0, "#242731");
-        wallGrad.addColorStop(1, "#14161D");
+        wallGrad.addColorStop(0, "#1E293B");
+        wallGrad.addColorStop(1, "#0F172A");
         wctx.fillStyle = wallGrad;
         wctx.fillRect(w.x, w.y, w.w, w.h);
 
-        wctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
-        wctx.lineWidth = 1.5;
+        // Crisp electric-cyan top/left rim bevel
+        wctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+        wctx.lineWidth = 1.6;
         wctx.beginPath();
         wctx.moveTo(w.x, w.y + w.h);
         wctx.lineTo(w.x, w.y);
         wctx.lineTo(w.x + w.w, w.y);
         wctx.stroke();
 
-        wctx.strokeStyle = "rgba(0, 0, 0, 0.75)";
+        wctx.strokeStyle = "rgba(15, 23, 42, 0.9)";
         wctx.lineWidth = 1.8;
         wctx.beginPath();
         wctx.moveTo(w.x + w.w, w.y);
@@ -175,7 +222,7 @@ export function bakeStaticArenaLayers(
         wctx.stroke();
 
         if (w.w > 24 && w.h > 24) {
-          wctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+          wctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
           wctx.lineWidth = 1;
           wctx.strokeRect(w.x + 6, w.y + 6, w.w - 12, w.h - 12);
         }

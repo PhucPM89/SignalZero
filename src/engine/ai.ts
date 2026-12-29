@@ -45,7 +45,8 @@ export function computeGhostAIInput(
   ripples: Array<{ x: number; y: number; owner: 0 | 1; age: number; isDecoy: boolean }>,
   mem: AgentMemory,
   dt: number,
-  seedPhase: number
+  seedPhase: number,
+  suddenDeathRadius = 999
 ): PlayerInput {
   mem.lastHeardAge += dt;
   mem.patrolPhase += dt;
@@ -73,10 +74,18 @@ export function computeGhostAIInput(
   let goalX = mem.lastHeardX;
   let goalY = mem.lastHeardY;
 
-  // If no sound for > 3.5s, sweep tactical mid lanes
-  if (mem.lastHeardAge > 3.5) {
-    goalX = arena.width * 0.5 + Math.cos(mem.patrolPhase * 0.75 + seedPhase) * 230;
-    goalY = arena.height * 0.5 + Math.sin(mem.patrolPhase * 1.15 + seedPhase) * 190;
+  // Sudden Death Ring Awareness: pull inward proactively so AI clashes in center!
+  const cx = arena.width * 0.5;
+  const cy = arena.height * 0.5;
+  const distFromCenter = Math.hypot(ai.x - cx, ai.y - cy);
+  if (distFromCenter > suddenDeathRadius - 42) {
+    goalX = cx;
+    goalY = cy;
+  } else if (mem.lastHeardAge > 3.2) {
+    // Sweep tactical mid lanes & EMP core corridor
+    const orbitR = Math.min(210, Math.max(90, suddenDeathRadius - 75));
+    goalX = cx + Math.cos(mem.patrolPhase * 0.85 + seedPhase) * orbitR;
+    goalY = cy + Math.sin(mem.patrolPhase * 1.25 + seedPhase) * (orbitR * 0.82);
   }
 
   const dx = goalX - ai.x;
@@ -88,20 +97,26 @@ export function computeGhostAIInput(
   let angleDiff = desiredAngle - ai.angle;
   while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
   while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-  const maxTurn = 6.2 * dt;
-  const nextAngle = ai.angle + Math.max(-maxTurn, Math.min(maxTurn, angleDiff));
+  const maxTurn = 6.6 * dt;
+  let nextAngle = ai.angle + Math.max(-maxTurn, Math.min(maxTurn, angleDiff));
 
-  // Tactical strafe when locked in LOS; flank when hunting sonar
+  // Tactical strafe when locked in LOS; flank-angle approach when hunting sonar
   let moveX = dist > 35 ? dx / dist : 0;
   let moveY = dist > 35 ? dy / dist : 0;
   if (canSee && dist < 240) {
-    const strafeDir = Math.sin(mem.patrolPhase * 2.4) >= 0 ? 1 : -1;
+    const strafeDir = Math.sin(mem.patrolPhase * 2.6) >= 0 ? 1 : -1;
     moveX = -Math.sin(desiredAngle) * strafeDir;
     moveY = Math.cos(desiredAngle) * strafeDir;
+  } else if (!canSee && mem.lastHeardAge < 1.8 && dist > 110 && dist < 310) {
+    // Off-angle flank curve so AI doesn't walk straight into player's crosshair!
+    const flankSign = Math.sin(seedPhase + mem.patrolPhase * 0.5) >= 0 ? 1 : -1;
+    const flankAng = desiredAngle + flankSign * 0.42;
+    moveX = Math.cos(flankAng);
+    moveY = Math.sin(flankAng);
   }
 
   // Stealth-walk when closing in on a fresh ping so AI doesn't broadcast footsteps
-  const silent = !canSee && mem.lastHeardAge < 2.2 && dist < 240;
+  const silent = !canSee && mem.lastHeardAge < 2.2 && dist < 240 && distFromCenter < suddenDeathRadius - 50;
 
   // Decide shot: direct LOS OR hot sonar ping with pierceable/clear line
   const hasPierceLine = hasLineOfSight(arena, ai.x, ai.y, goalX, goalY, true);
@@ -111,8 +126,12 @@ export function computeGhostAIInput(
     aligned &&
     (canSee || (mem.lastHeardAge < 0.55 && hasPierceLine && dist < 440));
 
-  // Deploy Decoy Pulse to bluff when stalking from mid-range
-  const decoy = ai.decoyCooldown <= 0 && !canSee && mem.lastHeardAge < 2.0 && dist > 160 && dist < 420;
+  // Deploy Decoy Pulse at an off-angle bluff vector so human players genuinely turn the wrong way!
+  const decoy = ai.decoyCooldown <= 0 && !canSee && mem.lastHeardAge < 2.2 && dist > 140 && dist < 440;
+  if (decoy) {
+    const bluffSign = Math.cos(mem.patrolPhase + seedPhase) >= 0 ? 1 : -1;
+    nextAngle = desiredAngle + bluffSign * 0.78;
+  }
 
   return {
     moveX,

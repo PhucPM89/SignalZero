@@ -10,7 +10,7 @@ import {
   Zap,
 } from "lucide-react";
 import { ARENAS } from "../engine/arena";
-import type { MatchState } from "../engine/simulation";
+import type { MatchState, WeaponKit } from "../engine/simulation";
 import type { AcousticPrism } from "../engine/waveGrid";
 import { ArenaCanvas } from "./ArenaCanvas";
 
@@ -36,6 +36,7 @@ interface LiveHudOverlayProps {
   onToggleMic: () => void;
   onOpenOps: () => void;
   onToggleMute: () => void;
+  onSelectKit: (kit: WeaponKit) => void;
 }
 
 export const LiveHudOverlay: React.FC<LiveHudOverlayProps> = ({
@@ -60,6 +61,7 @@ export const LiveHudOverlay: React.FC<LiveHudOverlayProps> = ({
   onToggleMic,
   onOpenOps,
   onToggleMute,
+  onSelectKit,
 }) => {
   const p0 = renderState.operators[0];
   const p1 = renderState.operators[1];
@@ -215,27 +217,50 @@ export const LiveHudOverlay: React.FC<LiveHudOverlayProps> = ({
         </div>
       )}
 
-      {/* FLOATING BOTTOM-LEFT DIEGETIC ABILITY PILLS (LIVE PLAY ONLY) */}
+      {/* FLOATING BOTTOM-LEFT DIEGETIC ABILITY & LOADOUT PILLS (LIVE PLAY ONLY) */}
       {renderState.phase !== "attract" && (
-        <div className="fixed bottom-4 left-5 z-20 flex items-center gap-2 font-mono text-[11px] pointer-events-none">
-          <div className="px-3 py-1.5 rounded-full bg-[#07090F]/92 border border-white/10 flex items-center gap-2">
-            <span className="text-white/45">RAIL [LMB]</span>
+        <div className="fixed bottom-4 left-5 z-20 flex flex-wrap items-center gap-2 font-mono text-[11px]">
+          <div className="px-3 py-1.5 rounded-full bg-[#07090F]/92 border border-white/10 flex items-center gap-2 pointer-events-none">
+            <span className="text-white/45">
+              {(p0.kit || "railgun") === "ricochet" ? "RICOCHET" : (p0.kit || "railgun") === "dash" ? "DASH BLADE" : "RAIL"} [LMB]
+            </span>
             <span className={p0.fireCooldown <= 0 ? "text-[#B9FF2C] font-bold" : "text-white/60"}>
               {p0.fireCooldown <= 0 ? "READY" : `${p0.fireCooldown.toFixed(1)}s`}
             </span>
           </div>
-          <div className="px-3 py-1.5 rounded-full bg-[#07090F]/92 border border-white/10 flex items-center gap-2">
+          <div className="px-3 py-1.5 rounded-full bg-[#07090F]/92 border border-white/10 flex items-center gap-2 pointer-events-none">
             <span className="text-white/45">DECOY [E]</span>
             <span className={p0.decoyCooldown <= 0 ? "text-[#FACC15] font-bold" : "text-white/60"}>
               {p0.decoyCooldown <= 0 ? "READY" : `${p0.decoyCooldown.toFixed(1)}s`}
             </span>
           </div>
-          <div className="hidden md:flex px-3 py-1.5 rounded-full bg-[#07090F]/92 border border-white/10 items-center gap-2 text-white/50">
-            <span className="text-[#00AEEF] font-bold">
-              {oneHandMode ? "1-HAND MOUSE: MOVE CURSOR + LMB FIRE + RMB DECOY" : "BOOTH CORE: WASD + CLICK"}
-            </span>
-            <span className="text-white/30">·</span>
-            <span className="text-white/50">BONUS: [V] 3D · [X] Boom · [T] Freeze</span>
+          <div className="flex items-center gap-1 p-0.5 rounded-full bg-[#07090F]/92 border border-white/15">
+            {(
+              [
+                ["railgun", "[1] RAIL"],
+                ["ricochet", "[2] RICOCHET"],
+                ["dash", "[3] DASH"],
+              ] as const
+            ).map(([k, label]) => {
+              const active = (p0.kit || "railgun") === k;
+              return (
+                <button
+                  key={k}
+                  onClick={() => onSelectKit(k)}
+                  className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition ${
+                    active
+                      ? k === "ricochet"
+                        ? "bg-[#38BDF8] text-[#050608]"
+                        : k === "dash"
+                        ? "bg-[#A78BFA] text-[#050608]"
+                        : "bg-[#B9FF2C] text-[#050608]"
+                      : "text-white/60 hover:text-white"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

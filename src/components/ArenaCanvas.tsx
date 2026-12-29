@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { ARENA_HEIGHT, ARENA_WIDTH, getArenaById } from "../engine/arena";
-import type { KillcamFrame, MatchState } from "../engine/simulation";
+import { computeWallReflectionAngle, type KillcamFrame, type MatchState } from "../engine/simulation";
 import { castRayAgainstWalls, computeVisionConePolygon, isTargetVisibleInCone } from "../engine/visibility";
 import {
   createAcousticWaveField,
@@ -487,14 +487,14 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.restore();
     }
 
-    // 4d. Flying Shattered Glass Shards
+    // 4d. Flying Shattered Glass Shards & Hot Plasma Impact Sparks
     for (const sh of state.shards || []) {
       const a = Math.max(0, 1 - sh.age / sh.maxAge);
       ctx.save();
       ctx.globalAlpha = a;
-      ctx.fillStyle = "#E0F2FE";
+      ctx.fillStyle = sh.color || "#38BDF8";
       ctx.translate(sh.x, sh.y);
-      ctx.rotate(sh.age * 11);
+      ctx.rotate(sh.age * 13);
       ctx.beginPath();
       ctx.moveTo(-sh.size, 0);
       ctx.lineTo(0, -sh.size * 0.55);
@@ -502,6 +502,76 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.lineTo(0, sh.size * 0.45);
       ctx.closePath();
       ctx.fill();
+      ctx.restore();
+    }
+
+    // 4e. v26.0 Sudden Death Closing Plasma Storm Ring (last 8s)
+    if (state.phase === "playing" && state.roundClockSec <= 8.0 && state.suddenDeathRadius < 550) {
+      const cx = ARENA_WIDTH / 2;
+      const cy = ARENA_HEIGHT / 2;
+      const r = state.suddenDeathRadius;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+      ctx.arc(cx, cy, r, 0, Math.PI * 2, true);
+      ctx.fillStyle = "rgba(255, 42, 95, 0.14)";
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 42, 95, 0.92)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([12, 6]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.45)";
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4f. v26.0 Phantom Dash Neon Afterimage Trails
+    for (const dtTrail of state.dashTrails || []) {
+      const a = Math.max(0, 1 - dtTrail.age / dtTrail.maxAge);
+      ctx.save();
+      ctx.globalAlpha = a * 0.6;
+      ctx.translate(dtTrail.x, dtTrail.y);
+      ctx.rotate(dtTrail.angle);
+      ctx.strokeStyle = dtTrail.owner === 0 ? "#38BDF8" : "#FF2A5F";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(6, -8);
+      ctx.lineTo(22, 0);
+      ctx.lineTo(6, 8);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4g. v26.0 Kill Impact Shockwave Ring
+    if (state.killShockwave) {
+      const ks = state.killShockwave;
+      const t = Math.min(1, ks.age / ks.maxAge);
+      const r = 16 + t * 240;
+      const a = Math.max(0, 1 - t);
+      ctx.save();
+      ctx.globalAlpha = a * 0.92;
+      ctx.strokeStyle = ks.color;
+      ctx.lineWidth = 4.5 * (1 - t * 0.6);
+      ctx.beginPath();
+      ctx.arc(ks.x, ks.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = a * 0.35;
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 10 * (1 - t * 0.7);
+      ctx.beginPath();
+      ctx.arc(ks.x, ks.y, r * 0.78, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -607,11 +677,13 @@ export const ArenaCanvas: React.FC<Props> = ({
           owner: b.owner,
           alpha: Math.max(0, 1 - b.age / b.maxAge),
           wallbanged: b.wallbanged,
+          isRicochet: b.isRicochet,
         }));
 
     for (const b of beamsToDraw) {
       ctx.save();
-      const rgb = b.wallbanged ? "250, 204, 21" : b.owner === 0 ? "185, 255, 44" : "255, 42, 95";
+      const isRic = "isRicochet" in b && Boolean((b as { isRicochet?: boolean }).isRicochet);
+      const rgb = isRic ? "56, 189, 248" : b.wallbanged ? "250, 204, 21" : b.owner === 0 ? "185, 255, 44" : "255, 42, 95";
       ctx.beginPath();
       ctx.moveTo(b.x1, b.y1);
       ctx.lineTo(b.x2, b.y2);
@@ -636,16 +708,35 @@ export const ArenaCanvas: React.FC<Props> = ({
       ctx.globalAlpha = op.alive ? 1 : 0.3;
       const col = isP1 ? "#B9FF2C" : "#FF2A5F";
 
-      // Clipped Laser Rangefinder Sightline (stops cleanly on solid walls!)
+      // Clipped Laser Rangefinder Sightline + Live Ricochet Bank-Shot Preview!
       if (op.alive) {
-        const hit = castRayAgainstWalls(op.x, op.y, op.angle, arena.walls, 220, ARENA_WIDTH, ARENA_HEIGHT, false);
-        ctx.strokeStyle = isP1 ? "rgba(185, 255, 44, 0.35)" : "rgba(255, 42, 95, 0.35)";
-        ctx.lineWidth = 1;
+        const isRicKit = isP1 && op.kit === "ricochet";
+        const hit = castRayAgainstWalls(op.x, op.y, op.angle, arena.walls, isRicKit ? 480 : 220, ARENA_WIDTH, ARENA_HEIGHT, isRicKit);
+        ctx.strokeStyle = isRicKit
+          ? "rgba(56, 189, 248, 0.55)"
+          : isP1
+          ? "rgba(185, 255, 44, 0.38)"
+          : "rgba(255, 42, 95, 0.35)";
+        ctx.lineWidth = isRicKit ? 1.4 : 1;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         ctx.moveTo(op.x, op.y);
         ctx.lineTo(hit.x, hit.y);
         ctx.stroke();
+        if (isRicKit && hit.dist < 475) {
+          const rAng = computeWallReflectionAngle(hit.x, hit.y, op.angle, hit.wall, ARENA_WIDTH, ARENA_HEIGHT);
+          const bHit = castRayAgainstWalls(hit.x + Math.cos(rAng) * 3, hit.y + Math.sin(rAng) * 3, rAng, arena.walls, 220, ARENA_WIDTH, ARENA_HEIGHT, true);
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.42)";
+          ctx.beginPath();
+          ctx.moveTo(hit.x, hit.y);
+          ctx.lineTo(bHit.x, bHit.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#38BDF8";
+          ctx.beginPath();
+          ctx.arc(hit.x, hit.y, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.setLineDash([]);
       }
 
@@ -713,6 +804,30 @@ export const ArenaCanvas: React.FC<Props> = ({
     drawOperator(p0, true, p0Visible);
     // In 2P local duel on a shared screen, P2 must see their own operator to steer; in 1P/Ghost Boss, enemy stays hidden in Fog-of-War!
     drawOperator(p1, false, state.mode === "2p-duel" ? true : p1VisibleToP0);
+
+    // 8a. v26.0 Proximity Heartbeat Threat Vignette (crimson edge pulse when enemy creeps within 200px!)
+    if (!xray && !compact && state.phase === "playing" && p0.alive && p1.alive) {
+      const threatDist = Math.hypot(p0.x - p1.x, p0.y - p1.y);
+      if (threatDist < 205) {
+        const proximity = Math.max(0, 1 - threatDist / 205);
+        const pulse = 0.55 + 0.45 * Math.sin(state.tick * 0.28);
+        const edgeAlpha = proximity * pulse * 0.28;
+        ctx.save();
+        const vig = ctx.createRadialGradient(
+          ARENA_WIDTH / 2,
+          ARENA_HEIGHT / 2,
+          ARENA_HEIGHT * 0.32,
+          ARENA_WIDTH / 2,
+          ARENA_HEIGHT / 2,
+          ARENA_WIDTH * 0.62
+        );
+        vig.addColorStop(0, "rgba(255, 42, 95, 0)");
+        vig.addColorStop(1, `rgba(255, 42, 95, ${edgeAlpha.toFixed(3)})`);
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+        ctx.restore();
+      }
+    }
 
     // 8b. Noisy-Hall Zero-Headphone Visual Acoustic Compass (points strictly to live enemy sound ripples!)
     if (!xray && !compact && state.phase === "playing" && p0.alive) {

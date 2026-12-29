@@ -161,17 +161,19 @@ void main() {
   float fog = exp(-bestT * 0.0019);
   vec3 col = vec3(0.012, 0.015, 0.022);
 
-  // 4. Shade Opaque Hit with LIVE GPU PDE WAVE TEXTURE
+  // 4. Shade Opaque Hit with LIVE GPU PDE WAVE TEXTURE + Neon Cyberpunk Architectural Lighting
   if (hitType == 1) {
     vec3 waveCol = (u_waveActive > 0.5) ? waveToColor(sampleWave(hitPos.xy)) : vec3(0.0);
     vec2 gFrac = abs(fract(hitPos.xy * (1.0 / 60.0) - 0.5) - 0.5);
-    float gridLine = 1.0 - smoothstep(0.0, 0.032, min(gFrac.x, gFrac.y));
-    vec3 baseFloor = mix(vec3(0.024, 0.028, 0.038), vec3(0.055, 0.068, 0.082), gridLine * 0.65);
-    if (u_blackout > 0.5) baseFloor *= 0.22;
+    float gridLine = 1.0 - smoothstep(0.0, 0.036, min(gFrac.x, gFrac.y));
+    float centerRing = smoothstep(4.5, 0.0, abs(length(hitPos.xy - vec2(500.0, 310.0)) - 130.0));
+    vec3 baseFloor = mix(vec3(0.025, 0.036, 0.062), vec3(0.08, 0.22, 0.34), gridLine * 0.75);
+    baseFloor += vec3(0.18, 0.78, 1.0) * centerRing * 0.45;
+    if (u_blackout > 0.5) baseFloor *= 0.18;
 
     float oneMinusCos = 1.0 - clamp(-rd.z, 0.0, 1.0);
     float fresnel = oneMinusCos * oneMinusCos;
-    col = baseFloor * fog + waveCol * (0.68 + 0.55 * fresnel + gridLine * 0.45) * fog;
+    col = baseFloor * fog + waveCol * (0.78 + 0.65 * fresnel + gridLine * 0.55) * fog;
 
     if (u_prism0.z > 0.5) {
       float dp = length(hitPos.xy - u_prism0.xy);
@@ -194,31 +196,31 @@ void main() {
     }
   } else if (hitType == 0) {
     vec3 waveCol = (u_waveActive > 0.5) ? waveToColor(sampleWave(hitPos.xy)) : vec3(0.0);
-    float truss = smoothstep(0.92, 0.98, abs(sin(hitPos.x * 0.045)));
-    vec3 baseCeil = vec3(0.015, 0.018, 0.025) + vec3(0.02, 0.025, 0.032) * truss;
-    if (u_blackout > 0.5) baseCeil *= 0.15;
-    col = baseCeil * fog + waveCol * 0.28 * fog;
+    float truss = smoothstep(0.90, 0.98, abs(sin(hitPos.x * 0.045)));
+    vec3 baseCeil = vec3(0.018, 0.026, 0.044) + vec3(0.07, 0.24, 0.36) * truss;
+    if (u_blackout > 0.5) baseCeil *= 0.14;
+    col = baseCeil * fog + waveCol * 0.32 * fog;
   } else {
     vec2 sampleXY = hitPos.xy - rd.xy * 11.0;
     vec3 waveCol = (u_waveActive > 0.5) ? waveToColor(sampleWave(sampleXY)) : vec3(0.0);
     float wallCoord = (hitFace < 0.5) ? hitPos.y : hitPos.x;
     float rib = smoothstep(0.88, 0.98, abs(sin(wallCoord * 0.11)));
     float heightAO = smoothstep(0.0, 14.0, hitPos.z) * smoothstep(wallH, wallH - 14.0, hitPos.z);
-    float faceShade = (hitFace < 0.5) ? 1.0 : 0.76;
+    float faceShade = (hitFace < 0.5) ? 1.0 : 0.78;
 
-    vec3 concrete = vec3(0.055, 0.062, 0.078) * faceShade * (0.78 + 0.22 * heightAO) * (1.0 - rib * 0.28);
-    if (u_blackout > 0.5) concrete *= 0.18;
+    vec3 concrete = vec3(0.068, 0.088, 0.125) * faceShade * (0.76 + 0.24 * heightAO) * (1.0 - rib * 0.25);
+    if (u_blackout > 0.5) concrete *= 0.16;
 
     float contour = 0.75 + 0.25 * sin(hitPos.z * 0.26 - u_time * 6.0);
-    col = concrete * fog + waveCol * (0.85 * contour * faceShade) * fog;
+    col = concrete * fog + waveCol * (0.95 * contour * faceShade) * fog;
 
-    float edgeTrim = smoothstep(3.2, 0.0, hitPos.z) + smoothstep(wallH - 3.2, wallH, hitPos.z);
-    col += waveCol * edgeTrim * 1.15 * fog;
-    if (hitType == 2 && u_blackout < 0.5) {
-      col += vec3(0.14, 0.17, 0.22) * edgeTrim * 0.5 * fog;
-    }
-    if (u_blackout < 0.5 && (waveCol.r + waveCol.g + waveCol.b) < 0.06) {
-      col += vec3(0.04, 0.05, 0.07) * rib * fog;
+    float edgeTrim = smoothstep(3.6, 0.0, hitPos.z) + smoothstep(wallH - 3.6, wallH, hitPos.z);
+    float midNeon = smoothstep(1.6, 0.0, abs(hitPos.z - wallH * 0.5));
+    col += waveCol * edgeTrim * 1.25 * fog;
+    if (u_blackout < 0.5) {
+      vec3 trimTint = (hitType == 2) ? vec3(0.16, 0.74, 1.0) : vec3(0.72, 1.0, 0.20);
+      col += trimTint * (edgeTrim * 0.42 + midNeon * 0.18) * fog;
+      col += vec3(0.05, 0.12, 0.18) * rib * fog;
     }
   }
 

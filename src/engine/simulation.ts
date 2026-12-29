@@ -5,6 +5,48 @@ import { castRayAgainstWalls, hasLineOfSight, isTargetVisibleInCone, resolveWall
 
 export type MatchMode = "1p-ai" | "ghost-boss" | "2p-duel";
 export type MatchPhase = "attract" | "countdown" | "playing" | "killcam" | "match_over";
+export type WeaponKit = "railgun" | "ricochet" | "dash";
+
+export interface DashAfterimage {
+  x: number;
+  y: number;
+  angle: number;
+  owner: 0 | 1;
+  age: number;
+  maxAge: number;
+}
+
+export interface KillShockwave {
+  x: number;
+  y: number;
+  age: number;
+  maxAge: number;
+  color: string;
+}
+
+/** Exact deterministic reflection angle off a hit wall or arena boundary for RICOCHET bank shots. */
+export function computeWallReflectionAngle(
+  hitX: number,
+  hitY: number,
+  angle: number,
+  wall: { x: number; y: number; w: number; h: number } | null | undefined,
+  arenaWidth: number,
+  arenaHeight: number
+): number {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  if (wall) {
+    const dLeft = Math.abs(hitX - wall.x);
+    const dRight = Math.abs(hitX - (wall.x + wall.w));
+    const dTop = Math.abs(hitY - wall.y);
+    const dBot = Math.abs(hitY - (wall.y + wall.h));
+    const minH = Math.min(dLeft, dRight);
+    const minV = Math.min(dTop, dBot);
+    return minH < minV ? Math.atan2(dy, -dx) : Math.atan2(-dy, dx);
+  }
+  const nearX = hitX <= 4 || hitX >= arenaWidth - 4;
+  return nearX ? Math.atan2(dy, -dx) : Math.atan2(-dy, dx);
+}
 
 export interface GlassShard {
   x: number;
@@ -33,6 +75,7 @@ export interface OperatorState {
   blindKills: number;
   wallbangs: number;
   decoysBaited: number;
+  kit?: WeaponKit;
 }
 
 export interface SonarRipple {
@@ -82,6 +125,7 @@ export interface BeamShot {
   maxAge: number;
   wallbanged: boolean;
   hitTarget: boolean;
+  isRicochet?: boolean;
 }
 
 export interface CasterCallout {
@@ -141,6 +185,12 @@ export interface MatchState {
   empCore: { active: boolean; x: number; y: number; capturedBy: 0 | 1 | null; revealTimerSec: number };
   // v4 1st-Order Wall-Bouncing Acoustic Echolocation Ghost Pings
   echoPings: EchoPing[];
+  // v26.0 Game Juice, Kinetic Dash Trails, Kill Shockwave & Sudden Death Plasma Ring
+  hitstopSec: number;
+  killShockwave: KillShockwave | null;
+  dashTrails: DashAfterimage[];
+  suddenDeathRadius: number;
+  suddenDeathAnnounced: boolean;
 }
 
 export const PLAYER_RADIUS = 15;
@@ -228,6 +278,11 @@ export function createMatchState(
     p0Stats: { silentTicks: 0, totalTicks: 0, decoysUsed: 0, shotsFired: 0 },
     empCore: { active: false, x: arena.width / 2, y: arena.height * 0.28, capturedBy: null, revealTimerSec: 0 },
     echoPings: [],
+    hitstopSec: 0,
+    killShockwave: null,
+    dashTrails: [],
+    suddenDeathRadius: 560,
+    suddenDeathAnnounced: false,
   };
 }
 
@@ -284,6 +339,11 @@ function resetRoundInPlace(state: MatchState, arena: ArenaDef): void {
   state.shakePower = 0;
   state.empCore = { active: false, x: arena.width / 2, y: arena.height * 0.28, capturedBy: null, revealTimerSec: 0 };
   state.echoPings = [];
+  state.hitstopSec = 0;
+  state.killShockwave = null;
+  state.dashTrails = [];
+  state.suddenDeathRadius = 560;
+  state.suddenDeathAnnounced = false;
 }
 
 function pushCallout(
@@ -377,7 +437,20 @@ export function stepMatch(
 
   state.tick += 1;
   state.pendingAudio = [];
-  state.shakePower = Math.max(0, state.shakePower - dt * 28);
+  state.shakePower = Math.max(0, state.shakePower - dt * 26);
+
+  if (state.killShockwave) {
+    state.killShockwave.age += dt;
+    if (state.killShockwave.age >= state.killShockwave.maxAge) state.killShockwave = null;
+  }
+  for (let i = state.dashTrails.length - 1; i >= 0; i--) {
+    state.dashTrails[i].age += dt;
+    if (state.dashTrails[i].age >= state.dashTrails[i].maxAge) state.dashTrails.splice(i, 1);
+  }
+  if (state.hitstopSec > 0) {
+    state.hitstopSec = Math.max(0, state.hitstopSec - dt);
+    if (state.phase === "playing") return state;
+  }
 
   // Age & move glass/spark shards cleanly in all phases
   for (let i = state.shards.length - 1; i >= 0; i--) {
@@ -445,6 +518,37 @@ export function stepMatch(
   // Phase 3: Active Round Simulation
   state.roundClockSec = Math.max(0, state.roundClockSec - dt);
 
+  // v26.0 Sudden Death Closing Plasma Ring (last 8.0s forces dramatic center duels!)
+  if (state.roundClockSec <= 8.0) {
+    const progress = Math.min(1, (8.0 - state.roundClockSec) / 8.0);
+    state.suddenDeathRadius = 540 - progress * 435; // 540px -> 105px
+    if (!state.suddenDeathAnnounced) {
+      state.suddenDeathAnnounced = true;
+      pushCallout(state, "SUDDEN DEATH STORM!", "Plasma ring closing — push center or expose position!", "rose", 2.2);
+    }
+    const cx = arena.width / 2;
+    const cy = arena.height / 2;
+    for (let i = 0; i < 2; i++) {
+      const op = state.operators[i];
+      if (!op.alive) continue;
+      if (Math.hypot(op.x - cx, op.y - cy) > state.suddenDeathRadius && state.tick % 20 === 0) {
+        state.ripples.push({
+          id: state.nextEntityId++,
+          owner: op.id,
+          x: op.x,
+          y: op.y,
+          age: 0,
+          maxAge: 1.35,
+          maxRadius: 270,
+          isDecoy: false,
+          isShot: true,
+        });
+      }
+    }
+  } else {
+    state.suddenDeathRadius = 560;
+  }
+
   // v3 OVERDRIVE EMP CORE spawns at 10.0s remaining in center corridor!
   if (state.empCore.revealTimerSec > 0) {
     state.empCore.revealTimerSec = Math.max(0, state.empCore.revealTimerSec - dt);
@@ -490,7 +594,8 @@ export function stepMatch(
       state.ripples,
       state.aiMemory,
       dt,
-      state.roundNumber * 1.7
+      state.roundNumber * 1.7,
+      state.suddenDeathRadius
     );
     const hasSignal = state.aiMemory.lastHeardAge < 1.2;
     input1 =
@@ -621,14 +726,79 @@ export function stepMatch(
     }
   }
 
-  // 4. Process Rail-Ping Shots (pierces thin acoustic glass walls for WALLBANGS!)
+  // 4. Process Tactical Weapon Actions: RAILGUN (wallbang), RICOCHET (bank-shot), PHANTOM DASH (blink-slash)
   for (let i = 0; i < 2; i++) {
     const shooter = state.operators[i];
     const target = state.operators[1 - i];
     const inp = inputs[i];
     if (!shooter.alive || !inp.fire || shooter.fireCooldown > 0) continue;
 
-    shooter.fireCooldown = FIRE_COOLDOWN_SEC;
+    const kit: WeaponKit = shooter.kit || "railgun";
+
+    // Kit C: PHANTOM DASH — Silent 135px Blink-Dash + Close-Quarters Acoustic Blade!
+    if (kit === "dash") {
+      shooter.fireCooldown = 0.85;
+      const startX = shooter.x;
+      const startY = shooter.y;
+      const dashSteps = 6;
+      const dashDist = 138;
+      let hitTarget = false;
+      for (let s = 1; s <= dashSteps; s++) {
+        const frac = s / dashSteps;
+        const candX = startX + Math.cos(shooter.angle) * (dashDist * frac);
+        const candY = startY + Math.sin(shooter.angle) * (dashDist * frac);
+        const res = resolveWallCollisions(arena, candX, candY, PLAYER_RADIUS);
+        shooter.x = res.x;
+        shooter.y = res.y;
+        state.dashTrails.push({
+          x: res.x,
+          y: res.y,
+          angle: shooter.angle,
+          owner: shooter.id,
+          age: (dashSteps - s) * 0.03,
+          maxAge: 0.42,
+        });
+        if (target.alive && Math.hypot(shooter.x - target.x, shooter.y - target.y) <= PLAYER_RADIUS * 2 + 18) {
+          hitTarget = true;
+          break;
+        }
+      }
+      // Whisper-quiet dash ripple (only 85px vs 380px railgun!)
+      state.ripples.push({
+        id: state.nextEntityId++,
+        owner: shooter.id,
+        x: shooter.x,
+        y: shooter.y,
+        age: 0,
+        maxAge: 0.65,
+        maxRadius: 85,
+        isDecoy: false,
+        isShot: false,
+      });
+      state.shakePower = Math.max(state.shakePower, hitTarget ? 14 : 5);
+      if (!hitTarget) {
+        state.pendingAudio.push({ kind: "decoy" });
+        continue;
+      }
+      // Blade kill confirmed!
+      target.alive = false;
+      shooter.roundsWon += 1;
+      const speedBonus = Math.round(state.roundClockSec * 12);
+      shooter.score += 550 + speedBonus;
+      state.roundWinnerId = shooter.id;
+      state.hitstopSec = 0.065;
+      state.killShockwave = { x: target.x, y: target.y, age: 0, maxAge: 0.55, color: shooter.id === 0 ? "#B9FF2C" : "#FF2A5F" };
+      state.pendingAudio.push({ kind: "kill" });
+      state.killcamHeadline = `PHANTOM BLADE SLASH! · ${shooter.name} (+${550 + speedBonus})`;
+      pushCallout(state, "PHANTOM BLADE SLASH!", `${shooter.name} silent-dashed for the kill!`, shooter.id === 0 ? "cyan" : "rose", 3.5);
+      captureKillcamFrame(state);
+      state.phase = "killcam";
+      state.phaseTimerSec = 3.2;
+      state.killcamPlaybackIdx = Math.max(0, state.killcamBuffer.length - 85);
+      return state;
+    }
+
+    shooter.fireCooldown = kit === "ricochet" ? 0.64 : FIRE_COOLDOWN_SEC;
     // Solid wall stops shot; pierceable acoustic glass allows wallbangs!
     const solidHit = castRayAgainstWalls(
       shooter.x,
@@ -656,9 +826,74 @@ export function stepMatch(
       : null;
 
     const endDist = targetHitDist !== null ? targetHitDist : solidHit.dist;
+    const endX = shooter.x + Math.cos(shooter.angle) * endDist;
+    const endY = shooter.y + Math.sin(shooter.angle) * endDist;
     const wallbanged = visualHit.wall?.pierceable === true && endDist > visualHit.dist + 2;
-    const hitTarget = targetHitDist !== null;
-    state.shakePower = Math.max(state.shakePower, hitTarget ? 12 : wallbanged ? 9 : 4.5);
+    let hitTarget = targetHitDist !== null;
+    let ricochetKill = false;
+
+    // Kit B: RICOCHET — 1st-Order Wall-Bounce Bank Shot around blind corners!
+    if (kit === "ricochet" && !hitTarget && solidHit.dist < 1090) {
+      const reflAngle = computeWallReflectionAngle(endX, endY, shooter.angle, solidHit.wall, arena.width, arena.height);
+      const startBX = endX + Math.cos(reflAngle) * 3;
+      const startBY = endY + Math.sin(reflAngle) * 3;
+      const bounceWall = castRayAgainstWalls(startBX, startBY, reflAngle, arena.walls, 720, arena.width, arena.height, true);
+      const bounceHit = target.alive
+        ? rayHitsCircle(startBX, startBY, reflAngle, bounceWall.dist, target.x, target.y, PLAYER_RADIUS + 5)
+        : null;
+      const bDist = bounceHit !== null ? bounceHit : bounceWall.dist;
+      if (bounceHit !== null) {
+        hitTarget = true;
+        ricochetKill = true;
+      }
+      state.beams.push({
+        id: state.nextEntityId++,
+        owner: shooter.id,
+        x1: startBX,
+        y1: startBY,
+        x2: startBX + Math.cos(reflAngle) * bDist,
+        y2: startBY + Math.sin(reflAngle) * bDist,
+        age: 0,
+        maxAge: 0.44,
+        wallbanged: false,
+        hitTarget: ricochetKill,
+        isRicochet: true,
+      });
+      // Spark burst at bounce corner
+      for (let k = 0; k < 10; k++) {
+        const spA = reflAngle + ((k / 9) - 0.5) * 1.4;
+        const spd = 90 + (k * 37) % 140;
+        state.shards.push({
+          x: endX,
+          y: endY,
+          vx: Math.cos(spA) * spd,
+          vy: Math.sin(spA) * spd,
+          age: 0,
+          maxAge: 0.45 + (k % 3) * 0.1,
+          color: "#38BDF8",
+          size: 2.5 + (k % 2) * 1.5,
+        });
+      }
+    } else if (!hitTarget && !wallbanged && solidHit.dist < 1090) {
+      // Hot plasma impact sparks bursting off solid wall hit!
+      const backAngle = shooter.angle + Math.PI;
+      for (let k = 0; k < 8; k++) {
+        const spA = backAngle + ((k / 7) - 0.5) * 1.5;
+        const spd = 85 + (k * 43) % 145;
+        state.shards.push({
+          x: endX,
+          y: endY,
+          vx: Math.cos(spA) * spd,
+          vy: Math.sin(spA) * spd,
+          age: 0,
+          maxAge: 0.36 + (k % 3) * 0.09,
+          color: shooter.id === 0 ? "#B9FF2C" : "#FF2A5F",
+          size: 2.2 + (k % 2) * 1.2,
+        });
+      }
+    }
+
+    state.shakePower = Math.max(state.shakePower, hitTarget ? 14 : wallbanged ? 9.5 : 5);
 
     // SHATTER destructible acoustic glass panel on shot impact!
     if (visualHit.wall?.pierceable) {
@@ -757,7 +992,11 @@ export function stepMatch(
 
       let headline = `${shooter.name} ELIMINATES ${target.name}`;
       let points = 300;
-      if (wallbanged) {
+      if (ricochetKill) {
+        points = 600;
+        headline = `RICOCHET BANK KILL!`;
+        state.pendingAudio.push({ kind: "wallbang" });
+      } else if (wallbanged) {
         shooter.wallbangs += 1;
         points = 550;
         headline = `ACOUSTIC WALLBANG!`;
@@ -773,6 +1012,30 @@ export function stepMatch(
         state.pendingAudio.push({ kind: "kill" });
       } else {
         state.pendingAudio.push({ kind: "kill" });
+      }
+
+      // Kill Juice: 65ms tactile hitstop + expanding shockwave ring + debris burst!
+      state.hitstopSec = 0.065;
+      state.killShockwave = {
+        x: target.x,
+        y: target.y,
+        age: 0,
+        maxAge: 0.58,
+        color: ricochetKill ? "#38BDF8" : wallbanged ? "#FACC15" : shooter.id === 0 ? "#B9FF2C" : "#FF2A5F",
+      };
+      for (let k = 0; k < 16; k++) {
+        const ang = (Math.PI * 2 * k) / 16;
+        const spd = 130 + ((k * 53) % 170);
+        state.shards.push({
+          x: target.x,
+          y: target.y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          age: 0,
+          maxAge: 0.62 + (k % 3) * 0.14,
+          color: k % 2 === 0 ? "#FFFFFF" : state.killShockwave.color,
+          size: 3.2 + (k % 3) * 1.4,
+        });
       }
 
       const speedBonus = Math.round(state.roundClockSec * 12);
