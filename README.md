@@ -6,19 +6,19 @@
 
 ![SIGNAL ZERO Live Fog-of-War Acoustic Duel with Overhead Crowd X-Ray Picture-in-Picture](./docs/hero.png)
 
-**[▶ Play Live Kiosk](https://phucpm89.github.io/SignalZero/)** · **[Crowd X-Ray Wall (`?screen=broadcast`)](https://phucpm89.github.io/SignalZero/?screen=broadcast)** · **[Staff Ops (`?screen=ops`)](https://phucpm89.github.io/SignalZero/?screen=ops)** · **[Watch 3-Min Demo Video](https://youtu.be/sqwnlljhZBQ)** · **[30-Second Judge Fast-Path](./JUDGE.md)** · **[JetBrains Workflow Story](./AI_SHOWCASE.md)**
+**[▶ Play Live Kiosk](https://phucpm89.github.io/SignalZero/)** · **[Crowd X-Ray Wall (`?screen=broadcast`)](https://phucpm89.github.io/SignalZero/?screen=broadcast)** · **[Staff Ops (`?screen=ops`)](https://phucpm89.github.io/SignalZero/?screen=ops)** · **[Watch 3-Min Demo Video](https://youtu.be/VLSywwLv0vU)** · **[30-Second Judge Fast-Path](./JUDGE.md)** · **[JetBrains Workflow Story](./AI_SHOWCASE.md)**
 
 ---
 
 ## Verified Hardware & Physics Benchmarks (Real Chrome SwiftShader + Node Benchmarks)
 
-| Verification Metric | Before | After (v19) | Measured Speedup / Proof | Receipt |
+| Verification Metric | Before | After (v26) | Measured Speedup / Proof | Receipt |
 | :--- | :---: | :---: | :--- | :--- |
 | **Attract Mode Frame Time** (Headless Chrome SwiftShader) | `225.60 ms` (`4.4 FPS`) | **`6.95 ms` (`144.0 FPS`)** | **`32.5×` real speedup** | [`v11_falsification_bench.json`](./benchmarks/v11_falsification_bench.json) |
 | **Live Match + Overhead X-Ray PiP Frame Time** | `230.00 ms` (`4.3 FPS`) | **`9.94 ms` (`100.6 FPS`, `p95 7ms`)** | **`23.1×` real speedup** | [`v11_falsification_bench.json`](./benchmarks/v11_falsification_bench.json) |
 | **First-Person 3D WebGL2 Volumetric PDE (`[V]`)** | `459.41 ms` (`2.2 FPS` SW) | **`103.89 ms` SW · `6.90 ms` (`144.9 FPS`) GPU** | **`4.42×` SW · locked `144.9 FPS` GPU** | [`v18_3d_webgl2_bench.json`](./benchmarks/v18_3d_webgl2_bench.json) |
 | **2D Raycast Visibility Engine** (`200,000` real arena rays) | `225.23 ms` (`888k rays/s`) | **`26.40 ms` (`7.58M rays/s`)** | **`8.53×` speedup** (`1.14e-13 px` exact) | [`v12_falsification_bench.json`](./benchmarks/v12_falsification_bench.json) |
-| **Deterministic Physics, 3-Screen E2E & Offline HTML** | `9` tests (v2) | **`38/38` Vitest + 3-Screen E2E + `405 KB` `file://` HTML** | **`0` console errors · CI-verified offline build** | [`scripts/e2e_booth_verify.mjs`](./scripts/e2e_booth_verify.mjs) |
+| **Deterministic Physics, 3-Screen E2E & Offline HTML** | `9` tests (v2) | **`41/41` Vitest + `21/21` Chrome E2E + `414 KB` `file://` HTML** | **`0` console errors · 3 Loadouts + Sudden Death** | [`scripts/e2e_booth_verify.mjs`](./scripts/e2e_booth_verify.mjs) |
 
 ---
 
