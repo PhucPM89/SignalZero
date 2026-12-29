@@ -6,7 +6,7 @@
 
 ![SIGNAL ZERO Live Fog-of-War Acoustic Duel with Overhead Crowd X-Ray Picture-in-Picture](./docs/hero.png)
 
-**[▶ Play Live Kiosk](https://phucpm89.github.io/SignalZero/)** · **[Crowd X-Ray Wall (`?screen=broadcast`)](https://phucpm89.github.io/SignalZero/?screen=broadcast)** · **[Staff Ops (`?screen=ops`)](https://phucpm89.github.io/SignalZero/?screen=ops)** · **[Watch 3-Min Demo Video](https://youtu.be/Ke8kjoG4_S8)** · **[30-Second Judge Fast-Path](./JUDGE.md)** · **[JetBrains Workflow Story](./AI_SHOWCASE.md)**
+**[▶ Play Live Kiosk](https://phucpm89.github.io/SignalZero/)** · **[Crowd X-Ray Wall (`?screen=broadcast`)](https://phucpm89.github.io/SignalZero/?screen=broadcast)** · **[Staff Ops (`?screen=ops`)](https://phucpm89.github.io/SignalZero/?screen=ops)** · **[Watch 3-Min Demo Video](https://youtu.be/sqwnlljhZBQ)** · **[30-Second Judge Fast-Path](./JUDGE.md)** · **[JetBrains Workflow Story](./AI_SHOWCASE.md)**
 
 ---
 
