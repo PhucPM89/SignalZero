@@ -17,7 +17,7 @@
 | **Attract Mode Frame Time** (Headless Chrome SwiftShader) | `225.60 ms` (`4.4 FPS`) | **`6.95 ms` (`144.0 FPS`)** | **`32.5×` real speedup** | [`v11_falsification_bench.json`](./benchmarks/v11_falsification_bench.json) |
 | **Live Match + Overhead X-Ray PiP Frame Time** | `230.00 ms` (`4.3 FPS`) | **`9.94 ms` (`100.6 FPS`, `p95 7ms`)** | **`23.1×` real speedup** | [`v11_falsification_bench.json`](./benchmarks/v11_falsification_bench.json) |
 | **2D Raycast Visibility Engine** (`200,000` real arena rays) | `225.23 ms` (`888k rays/s`) | **`26.40 ms` (`7.58M rays/s`)** | **`8.53×` speedup** (`1.14e-13 px` exact) | [`v12_falsification_bench.json`](./benchmarks/v12_falsification_bench.json) |
-| **Deterministic Physics & 3-Screen E2E Suite** | `9` tests (v2) | **`37/37` Vitest + 3-Screen Playwright E2E** | **`0` console errors · `0` NaN** | [`scripts/e2e_booth_verify.mjs`](./scripts/e2e_booth_verify.mjs) |
+| **Deterministic Physics & 3-Screen E2E Suite** | `9` tests (v2) | **`38/38` Vitest + 3-Screen Playwright E2E + 1-File Offline HTML** | **`0` console errors · bit-identical `?seed=`** | [`scripts/e2e_booth_verify.mjs`](./scripts/e2e_booth_verify.mjs) |
 
 ---
 
@@ -38,8 +38,9 @@
 
 ```bash
 npm ci
-npm test                             # 37/37 Vitest deterministic physics, PDE & compass tests
+npm test                             # 38/38 Vitest deterministic physics, lockstep & PDE tests
 npm run build                        # TypeScript strict check + Vite production bundle
+npm run build:offline                # Builds standalone 403KB dist/signal-zero-offline.html (file:// double-click!)
 node scripts/e2e_booth_verify.mjs    # Automated 3-screen Playwright E2E + BroadcastChannel sync check
-npm run preview                      # Launch offline booth server at http://localhost:4173
+npm run preview                      # Launch offline booth server at http://localhost:4173/?seed=20270113
 ```
