@@ -1,26 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  Activity,
-  Award,
-  Crosshair,
-  Eye,
-  Monitor,
-  Play,
-  Radio,
-  RotateCcw,
-  Settings,
-  Shield,
-  SplitSquareHorizontal,
-  Trophy,
-  Users,
-  Volume2,
-  VolumeX,
-  Zap,
-  Mic,
-  MicOff,
-  Ghost,
-  Download,
-} from "lucide-react";
+
 import { ARENAS } from "./engine/arena";
 import { soundEngine } from "./engine/audio";
 import { computeProximityMeters } from "./engine/acousticCompass";
@@ -31,6 +10,7 @@ import { StaffOpsScreen } from "./components/StaffOpsScreen";
 import { CombineOverlay } from "./components/CombineOverlay";
 import { AttractOverlay } from "./components/AttractOverlay";
 import { MatchOverOverlay } from "./components/MatchOverOverlay";
+import { LiveHudOverlay } from "./components/LiveHudOverlay";
 import {
   computeAngularErrorDeg,
   computeMouseOnlyVector,
@@ -730,183 +710,29 @@ export default function App() {
         </div>
       </div>
 
-      {/* FLOATING TOP-LEFT MINIMAL BRAND WATERMARK */}
-      <div className="fixed top-4 left-5 z-20 flex items-center gap-2.5 pointer-events-none">
-        <div className="w-6 h-6 rounded-[3px] bg-[#B9FF2C] flex items-center justify-center">
-          <Crosshair className="w-3.5 h-3.5 text-[#050608] stroke-[2.8]" />
-        </div>
-        <span className="font-display text-lg font-black tracking-[0.14em] text-white uppercase">
-          SIGNAL <span className="text-[#B9FF2C]">ZERO</span>
-        </span>
-        <span className="hidden sm:inline text-[10px] font-mono text-white/40 uppercase">
-          / {ARENAS.find((a) => a.id === renderState.arenaId)?.name}
-        </span>
-        {judgeSeed && (
-          <span className="px-2 py-0.5 rounded bg-[#00AEEF]/20 border border-[#00AEEF]/50 text-[9.5px] font-mono font-bold text-[#7AD6FF]">
-            SEED #{judgeSeed}
-          </span>
-        )}
-      </div>
-
-      {/* FLOATING TOP-CENTER DIEGETIC BROADCAST SCOREBOARD */}
-      <div className="fixed top-3.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-6 px-6 py-1.5 rounded-full bg-[#07090F]/92 border border-white/10">
-        <div className="flex items-center gap-3">
-          <span className="text-[11px] font-mono font-bold text-white/70">{p0.name}</span>
-          <span className="font-display text-3xl font-black text-[#B9FF2C] leading-none">{p0.roundsWon}</span>
-        </div>
-
-        <div className="text-center border-x border-white/10 px-5">
-          <div className="font-display text-2xl font-black text-white leading-none tracking-wider">
-            {renderState.roundClockSec.toFixed(1)}
-          </div>
-          <div className="text-[9px] font-mono text-white/45 tracking-widest uppercase">
-            R{renderState.roundNumber} / FT{renderState.roundsToWin}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <span className="font-display text-3xl font-black text-[#FF2A5F] leading-none">{p1.roundsWon}</span>
-          <span className="text-[11px] font-mono font-bold text-white/70">{p1.name}</span>
-        </div>
-      </div>
-
-      {/* FLOATING TOP-RIGHT GHOST ICON CONTROLS */}
-      <div className="fixed top-4 right-4 z-20 flex items-center gap-1">
-        {renderState.phase !== "attract" && (
-          <button
-            onClick={resetToAttract}
-            className="px-2.5 py-1.5 rounded-full bg-[#07090F]/90 border border-white/15 hover:border-white/40 text-white/80 hover:text-white text-[10.5px] font-mono font-bold transition"
-            title="Exit match to menu (ESC)"
-          >
-            ESC
-          </button>
-        )}
-        <button
-          onClick={toggleFps3D}
-          className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-mono font-bold border inline-flex items-center gap-1.5 transition ${
-            fps3DMode
-              ? "bg-[#38BDF8] border-[#38BDF8] text-[#050608]"
-              : "bg-black/60 border-white/10 text-white/75 hover:text-white hover:border-white/30"
-          }`}
-          title="Toggle 60fps 3D First-Person Daredevil Acoustic-PDE View (V)"
-        >
-          {fps3DMode ? "3D ON" : "3D [V]"}
-        </button>
-        <button
-          onClick={() => setJudgeSplitView((v) => !v)}
-          className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-mono font-bold border inline-flex items-center gap-1.5 transition ${
-            judgeSplitView
-              ? "bg-white text-[#050608] border-white"
-              : "bg-black/60 border-white/10 text-white/70 hover:text-white"
-          }`}
-          title="Toggle Floating Overhead Crowd X-Ray Picture-in-Picture Monitor"
-        >
-          <SplitSquareHorizontal className="w-3.5 h-3.5" />
-          X-Ray PiP
-        </button>
-
-        <div className="relative">
-          <button
-            onClick={() => setFxOpen((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-mono font-bold border inline-flex items-center gap-1 transition ${
-              micEnabled || blackoutMode
-                ? "bg-[#FACC15] border-[#FACC15] text-[#050608]"
-                : "bg-black/60 border-white/10 text-white/70 hover:text-white"
-            }`}
-            title="Booth Modifiers: Blackout [B] & Live Mic Voice-Sonar"
-          >
-            FX {micEnabled || blackoutMode ? "ON" : "▾"}
-          </button>
-          {fxOpen && (
-            <div className="absolute right-0 mt-1.5 w-44 rounded-lg bg-[#0A0D14]/95 border border-white/15 p-1.5 shadow-2xl flex flex-col gap-1 z-40">
-              <button
-                onClick={() => { setBlackoutMode((v) => !v); setFxOpen(false); }}
-                className="w-full text-left px-2.5 py-1.5 rounded text-[10.5px] font-mono hover:bg-white/10 text-white flex items-center justify-between"
-              >
-                <span>Blackout [B]</span>
-                <span className={blackoutMode ? "text-[#B9FF2C] font-bold" : "text-white/40"}>{blackoutMode ? "ON" : "OFF"}</span>
-              </button>
-              <button
-                onClick={() => { handleToggleMic(); setFxOpen(false); }}
-                className="w-full text-left px-2.5 py-1.5 rounded text-[10.5px] font-mono hover:bg-white/10 text-white flex items-center justify-between"
-              >
-                <span>Mic Sonar</span>
-                <span className={micEnabled ? "text-[#FACC15] font-bold" : "text-white/40"}>{micEnabled ? `${Math.round(micLevel * 100)}%` : "OFF"}</span>
-              </button>
-            </div>
-          )}
-        </div>
-        <button
-          onClick={() => window.open(`${window.location.pathname}?screen=broadcast`, "_blank")}
-          className="px-2.5 py-1.5 rounded-full bg-[#FF2A5F]/90 hover:bg-[#FF2A5F] text-white text-[10.5px] font-mono font-bold inline-flex items-center gap-1 transition"
-          title="Open Dedicated Crowd Broadcast Screen (?screen=broadcast)"
-        >
-          <Monitor className="w-3.5 h-3.5" /> Crowd Feed
-        </button>
-
-        <button
-          onClick={() => switchScreen("ops")}
-          className="p-1.5 rounded-full bg-[#07090F]/90 border border-white/10 text-white/70 hover:text-white"
-          title="Staff Queue & Booth Ops"
-        >
-          <Settings className="w-3.5 h-3.5" />
-        </button>
-
-        <button
-          onClick={handleToggleMute}
-          className="p-1.5 rounded-full bg-[#07090F]/90 border border-white/10 text-white/70 hover:text-white"
-          aria-label="Toggle WebAudio sound"
-        >
-          {muted ? <VolumeX className="w-3.5 h-3.5 text-[#FF2A5F]" /> : <Volume2 className="w-3.5 h-3.5 text-[#B9FF2C]" />}
-        </button>
-      </div>
-
-      {/* FLOATING CASTER CALLOUT TOAST (DURING LIVE ACTION) */}
-      {renderState.callout && renderState.phase !== "attract" && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-3 px-4 py-1 rounded-full bg-[#07090F]/92 border border-[#B9FF2C]/40">
-          <span className="font-display text-sm font-black tracking-wider text-[#B9FF2C] uppercase flex items-center gap-1.5">
-            <Zap className="w-3.5 h-3.5" /> {renderState.callout.headline}
-          </span>
-          <span className="text-[10.5px] font-mono text-white/70">{renderState.callout.subline}</span>
-        </div>
-      )}
-
-      {/* FLOATING BOTTOM-LEFT DIEGETIC ABILITY PILLS (LIVE PLAY ONLY) */}
-      {renderState.phase !== "attract" && (
-        <div className="fixed bottom-4 left-5 z-20 flex items-center gap-2 font-mono text-[11px] pointer-events-none">
-          <div className="px-3 py-1.5 rounded-full bg-[#07090F]/92 border border-white/10 flex items-center gap-2">
-            <span className="text-white/45">RAIL [LMB]</span>
-            <span className={p0.fireCooldown <= 0 ? "text-[#B9FF2C] font-bold" : "text-white/60"}>
-              {p0.fireCooldown <= 0 ? "READY" : `${p0.fireCooldown.toFixed(1)}s`}
-            </span>
-          </div>
-          <div className="px-3 py-1.5 rounded-full bg-[#07090F]/92 border border-white/10 flex items-center gap-2">
-            <span className="text-white/45">DECOY [E]</span>
-            <span className={p0.decoyCooldown <= 0 ? "text-[#FACC15] font-bold" : "text-white/60"}>
-              {p0.decoyCooldown <= 0 ? "READY" : `${p0.decoyCooldown.toFixed(1)}s`}
-            </span>
-          </div>
-          <div className="hidden md:flex px-3 py-1.5 rounded-full bg-[#07090F]/92 border border-white/10 items-center gap-2 text-white/50">
-            <span className="text-[#00AEEF] font-bold">{oneHandMode ? "1-HAND MOUSE: MOVE CURSOR + LMB FIRE + RMB DECOY" : "BOOTH CORE: WASD + CLICK"}</span>
-            <span className="text-white/30">·</span>
-            <span className="text-white/50">BONUS: [V] 3D · [X] Boom · [T] Freeze</span>
-          </div>
-        </div>
-      )}
-
-      {/* FLOATING BOTTOM-RIGHT PICTURE-IN-PICTURE CROWD X-RAY MONITOR (LIVE PLAY) */}
-      {judgeSplitView && renderState.phase !== "attract" && (
-        <div className="fixed bottom-4 right-5 z-20 w-[340px] sm:w-[390px] rounded-lg overflow-hidden bg-[#07090F]/95 border border-white/15 shadow-2xl">
-          <div className="px-3 py-1.5 flex items-center justify-between text-[10px] font-mono border-b border-white/10">
-            <span className="flex items-center gap-1.5 text-[#B9FF2C] font-bold">
-              <Eye className="w-3 h-3" /> OVERHEAD CROWD X-RAY
-            </span>
-            <span className="text-[#FF2A5F] font-bold">TENSION {renderState.tensionScore}%</span>
-          </div>
-          <ArenaCanvas state={renderState} viewMode="xray" prisms={prisms} trmTriggerSeq={trmTriggerSeq} drawHandleRef={pipCanvasDrawRef} compact />
-        </div>
-      )}
-
+      <LiveHudOverlay
+        renderState={renderState}
+        judgeSeed={judgeSeed}
+        fps3DMode={fps3DMode}
+        judgeSplitView={judgeSplitView}
+        fxOpen={fxOpen}
+        blackoutMode={blackoutMode}
+        micEnabled={micEnabled}
+        micLevel={micLevel}
+        muted={muted}
+        oneHandMode={oneHandMode}
+        prisms={prisms}
+        trmTriggerSeq={trmTriggerSeq}
+        pipCanvasDrawRef={pipCanvasDrawRef}
+        onResetToAttract={resetToAttract}
+        onToggleFps3D={toggleFps3D}
+        onToggleSplitView={() => setJudgeSplitView((v) => !v)}
+        onToggleFxOpen={() => setFxOpen((v) => !v)}
+        onToggleBlackout={() => { setBlackoutMode((v) => !v); setFxOpen(false); }}
+        onToggleMic={() => { handleToggleMic(); setFxOpen(false); }}
+        onOpenOps={() => switchScreen("ops")}
+        onToggleMute={handleToggleMute}
+      />
       {renderState.phase === "playing" && (
         <TouchControls
           onMoveChange={(dx, dy) => { touchMoveRef.current.x = dx; touchMoveRef.current.y = dy; }}
