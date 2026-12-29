@@ -346,6 +346,29 @@ export default function App() {
         st.shakePower = Math.max(st.shakePower, 9);
         soundEngine.play({ kind: "metal_step" });
       }
+      if (screen === "play" && msg.type === "CROWD_BLACKOUT_FLARE") {
+        setBlackoutMode(true);
+        soundEngine.play({ kind: "decoy" });
+        window.setTimeout(() => setBlackoutMode(false), Math.round((msg.durationSec || 4) * 1000));
+      }
+      if (screen === "play" && msg.type === "CROWD_DECOY_DROP") {
+        const st = stateRef.current;
+        const ar = ARENAS.find((a) => a.id === st.arenaId) || ARENAS[0];
+        st.ripples.push({
+          id: st.nextEntityId++,
+          owner: 1,
+          x: ar.width * 0.5,
+          y: ar.height * 0.5,
+          age: 0,
+          maxAge: 1.7,
+          maxRadius: 420,
+          isDecoy: true,
+          isShot: true,
+          isVoice: false,
+        });
+        st.shakePower = Math.max(st.shakePower, 7);
+        soundEngine.play({ kind: "decoy" });
+      }
     });
   }, [screen, arenaId, playerTag]);
 

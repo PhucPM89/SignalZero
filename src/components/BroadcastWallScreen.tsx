@@ -1,5 +1,5 @@
-import React from "react";
-import { Activity, Radio, Trophy, Zap } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Activity, EyeOff, Radio, Trophy, Volume2, Zap } from "lucide-react";
 import { ArenaCanvas } from "./ArenaCanvas";
 import { computeProximityMeters } from "../engine/acousticCompass";
 import type { MatchState } from "../engine/simulation";
@@ -20,6 +20,41 @@ export const BroadcastWallScreen: React.FC<Props> = ({
 }) => {
   const [p0, p1] = renderState.operators;
   const proxM = computeProximityMeters(renderState);
+  const [crowdActions, setCrowdActions] = useState(0);
+  const [cooldownSec, setCooldownSec] = useState(0);
+  const [lastCrowdEvent, setLastCrowdEvent] = useState<string | null>(null);
+
+  const fireCrowdPower = (kind: "seismic" | "blackout" | "decoy") => {
+    if (cooldownSec > 0) return;
+    if (kind === "seismic") {
+      broadcastBoothMessage({ type: "CROWD_SEISMIC_PULSE", intensity: 1.0 });
+      setLastCrowdEvent("⚡ CROWD SEISMIC PULSE FIRED — ALL STEEL PLATES RINGING!");
+    } else if (kind === "blackout") {
+      broadcastBoothMessage({ type: "CROWD_BLACKOUT_FLARE", durationSec: 4.0 });
+      setLastCrowdEvent("🌑 4s CROWD BLACKOUT FLARE — PLAYERS BLIND, CROWD X-RAY ON!");
+    } else {
+      broadcastBoothMessage({ type: "CROWD_DECOY_DROP" });
+      setLastCrowdEvent("🔊 CROWD DECOY PING DROPPED AT CENTER ARENA!");
+    }
+    setCrowdActions((c) => c + 1);
+    setCooldownSec(6);
+  };
+
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const t = window.setInterval(() => setCooldownSec((s) => Math.max(0, s - 1)), 1000);
+    return () => window.clearInterval(t);
+  }, [cooldownSec]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "1") fireCrowdPower("seismic");
+      else if (e.key === "2") fireCrowdPower("blackout");
+      else if (e.key === "3") fireCrowdPower("decoy");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [cooldownSec]);
 
   return (
     <div className="min-h-screen bg-[#050811] text-slate-100 p-5 flex flex-col gap-4">
@@ -49,14 +84,34 @@ export const BroadcastWallScreen: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => broadcastBoothMessage({ type: "CROWD_SEISMIC_PULSE", intensity: 1.0 })}
-            className="px-3 py-1.5 rounded-lg bg-amber-400/20 border border-amber-400/60 text-amber-200 text-xs font-mono font-bold hover:bg-amber-400/35 inline-flex items-center gap-1.5"
-            title="Trigger an offline Stadium Crowd Roar Seismic Pulse across all arena steel plates"
+            onClick={() => fireCrowdPower("seismic")}
+            disabled={cooldownSec > 0}
+            className="px-3 py-1.5 rounded-lg bg-amber-400/20 border border-amber-400/60 text-amber-200 text-xs font-mono font-bold hover:bg-amber-400/35 disabled:opacity-45 inline-flex items-center gap-1.5"
+            title="Crowd Queue Power [1]: Fire acoustic shockwaves from all arena steel plates"
           >
-            <Zap className="w-3.5 h-3.5" /> Crowd Seismic Pulse
+            <Zap className="w-3.5 h-3.5" /> {cooldownSec > 0 ? `Cooldown ${cooldownSec}s` : "[1] Seismic Pulse"}
           </button>
+          <button
+            onClick={() => fireCrowdPower("blackout")}
+            disabled={cooldownSec > 0}
+            className="px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/60 text-rose-200 text-xs font-mono font-bold hover:bg-rose-500/35 disabled:opacity-45 inline-flex items-center gap-1.5"
+            title="Crowd Queue Power [2]: Trigger 4s Pitch-Black Sonar-Only Blackout on the kiosk"
+          >
+            <EyeOff className="w-3.5 h-3.5" /> [2] 4s Blackout
+          </button>
+          <button
+            onClick={() => fireCrowdPower("decoy")}
+            disabled={cooldownSec > 0}
+            className="px-3 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/60 text-cyan-200 text-xs font-mono font-bold hover:bg-cyan-500/35 disabled:opacity-45 inline-flex items-center gap-1.5"
+            title="Crowd Queue Power [3]: Drop a decoy sonar burst at center arena to bait both players"
+          >
+            <Volume2 className="w-3.5 h-3.5" /> [3] Bait Ping
+          </button>
+          <span className="px-2.5 py-1.5 rounded-lg bg-[#0D0E12] border border-white/15 font-mono text-[11px] text-[#B9FF2C] font-bold">
+            QUEUE ACTIONS: {crowdActions}
+          </span>
           <button
             onClick={() => onSwitchScreen("play")}
             className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-slate-200 hover:border-[#00AEEF]"
@@ -71,6 +126,13 @@ export const BroadcastWallScreen: React.FC<Props> = ({
           </button>
         </div>
       </header>
+
+      {lastCrowdEvent && (
+        <div className="rounded-lg border border-[#B9FF2C]/45 bg-[#B9FF2C]/10 px-4 py-1.5 font-mono text-xs text-[#B9FF2C] font-bold flex items-center justify-between">
+          <span>{lastCrowdEvent}</span>
+          <span className="text-white/60">THE QUEUE CONTROLS THE ARENA (ZERO-WI-FI SYNC)</span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1">
         <div className="lg:col-span-8 flex flex-col gap-3">

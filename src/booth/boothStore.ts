@@ -130,7 +130,9 @@ export type BoothMessage =
   | { type: "STREAK_SYNC"; streak: BoothStreak }
   | { type: "OPS_START_MATCH"; tag: string; mode: "1p-ai" | "ghost-boss" | "2p-duel"; arenaId: string }
   | { type: "OPS_RESET_ATTRACT" }
-  | { type: "CROWD_SEISMIC_PULSE"; intensity: number };
+  | { type: "CROWD_SEISMIC_PULSE"; intensity: number }
+  | { type: "CROWD_BLACKOUT_FLARE"; durationSec: number }
+  | { type: "CROWD_DECOY_DROP" };
 
 let sharedChannel: BroadcastChannel | null = null;
 function getChannel(): BroadcastChannel | null {
