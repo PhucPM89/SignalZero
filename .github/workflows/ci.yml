@@ -18,4 +18,5 @@ jobs:
       - run: |
           npm ci
           npm test
-          npm run build
+          npm run build:offline
+          test -f dist/signal-zero-offline.html

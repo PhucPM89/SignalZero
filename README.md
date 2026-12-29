@@ -12,12 +12,13 @@
 
 ## Verified Hardware & Physics Benchmarks (Real Chrome SwiftShader + Node Benchmarks)
 
-| Verification Metric | Before (v10) | After (v14) | Measured Speedup / Proof | Receipt |
+| Verification Metric | Before | After (v19) | Measured Speedup / Proof | Receipt |
 | :--- | :---: | :---: | :--- | :--- |
 | **Attract Mode Frame Time** (Headless Chrome SwiftShader) | `225.60 ms` (`4.4 FPS`) | **`6.95 ms` (`144.0 FPS`)** | **`32.5×` real speedup** | [`v11_falsification_bench.json`](./benchmarks/v11_falsification_bench.json) |
 | **Live Match + Overhead X-Ray PiP Frame Time** | `230.00 ms` (`4.3 FPS`) | **`9.94 ms` (`100.6 FPS`, `p95 7ms`)** | **`23.1×` real speedup** | [`v11_falsification_bench.json`](./benchmarks/v11_falsification_bench.json) |
+| **First-Person 3D WebGL2 Volumetric PDE (`[V]`)** | `459.41 ms` (`2.2 FPS` SW) | **`103.89 ms` SW · `6.90 ms` (`144.9 FPS`) GPU** | **`4.42×` SW · locked `144.9 FPS` GPU** | [`v18_3d_webgl2_bench.json`](./benchmarks/v18_3d_webgl2_bench.json) |
 | **2D Raycast Visibility Engine** (`200,000` real arena rays) | `225.23 ms` (`888k rays/s`) | **`26.40 ms` (`7.58M rays/s`)** | **`8.53×` speedup** (`1.14e-13 px` exact) | [`v12_falsification_bench.json`](./benchmarks/v12_falsification_bench.json) |
-| **Deterministic Physics & 3-Screen E2E Suite** | `9` tests (v2) | **`38/38` Vitest + 3-Screen Playwright E2E + 1-File Offline HTML** | **`0` console errors · bit-identical `?seed=`** | [`scripts/e2e_booth_verify.mjs`](./scripts/e2e_booth_verify.mjs) |
+| **Deterministic Physics, 3-Screen E2E & Offline HTML** | `9` tests (v2) | **`38/38` Vitest + 3-Screen E2E + `405 KB` `file://` HTML** | **`0` console errors · CI-verified offline build** | [`scripts/e2e_booth_verify.mjs`](./scripts/e2e_booth_verify.mjs) |
 
 ---
 
