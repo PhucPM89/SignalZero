@@ -72,6 +72,12 @@ import {
 
 type ScreenMode = "play" | "broadcast" | "ops";
 
+function getInitialJudgeSeed(): string | null {
+  if (typeof window === "undefined") return null;
+  const s = new URLSearchParams(window.location.search).get("seed");
+  return s && s.trim() ? s.trim().slice(0, 16) : null;
+}
+
 function getInitialScreen(): ScreenMode {
   if (typeof window === "undefined") return "play";
   const p = new URLSearchParams(window.location.search).get("screen");
@@ -81,6 +87,7 @@ function getInitialScreen(): ScreenMode {
 
 export default function App() {
   const [screen, setScreen] = useState<ScreenMode>(getInitialScreen);
+  const [judgeSeed] = useState<string | null>(getInitialJudgeSeed);
   const [arenaId, setArenaId] = useState<string>("nexus-grid");
   const [matchMode, setMatchMode] = useState<MatchMode>("1p-ai");
   const [judgeSplitView, setJudgeSplitView] = useState<boolean>(true);
@@ -734,6 +741,11 @@ export default function App() {
         <span className="hidden sm:inline text-[10px] font-mono text-white/40 uppercase">
           / {ARENAS.find((a) => a.id === renderState.arenaId)?.name}
         </span>
+        {judgeSeed && (
+          <span className="px-2 py-0.5 rounded bg-[#00AEEF]/20 border border-[#00AEEF]/50 text-[9.5px] font-mono font-bold text-[#7AD6FF]">
+            SEED #{judgeSeed}
+          </span>
+        )}
       </div>
 
       {/* FLOATING TOP-CENTER DIEGETIC BROADCAST SCOREBOARD */}

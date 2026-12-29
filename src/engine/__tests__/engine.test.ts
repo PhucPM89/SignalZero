@@ -263,4 +263,32 @@ describe("SIGNAL ZERO — 60Hz Deterministic Acoustic & Raycast Physics Suite", 
       }
     }
   });
+
+  it("600-tick lockstep determinism: identical inputs produce bit-identical state across independent runs", () => {
+    const run = () => {
+      const st = createMatchState("nexus-grid", "1p-ai", "ACE", "BOT", "playing");
+      for (let t = 0; t < 600; t++) {
+        stepMatch(
+          st,
+          {
+            moveX: Math.sin(t * 0.05),
+            moveY: Math.cos(t * 0.04),
+            aimAngle: t * 0.07,
+            silent: t % 7 === 0,
+            fire: t % 60 === 15,
+            decoy: t % 180 === 30,
+          },
+          null,
+          1 / 60
+        );
+      }
+      return {
+        p0: [st.operators[0].x, st.operators[0].y, st.operators[0].angle, st.operators[0].score],
+        p1: [st.operators[1].x, st.operators[1].y, st.operators[1].angle, st.operators[1].score],
+        tick: st.tick,
+        phase: st.phase,
+      };
+    };
+    expect(run()).toEqual(run());
+  });
 });
